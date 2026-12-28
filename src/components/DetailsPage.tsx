@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Download, Play, Plus, Check } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { fallbackGradient, tvEpisodeCounts } from "../utils/stream";
+import type { WatchProgressMap } from "../utils/watchProgress";
 import { LandscapeCard } from "./LandscapeCard";
 
 interface DetailsPageProps {
@@ -9,6 +10,7 @@ interface DetailsPageProps {
   allItems: CatalogItem[];
   watchlist: string[];
   top10Keys: Set<string>;
+  progressMap?: WatchProgressMap;
   onClose: () => void;
   onPlay: (item: CatalogItem, season?: number, episode?: number) => void;
   onSelectItem: (item: CatalogItem) => void;
@@ -21,6 +23,7 @@ export function DetailsPage({
   allItems,
   watchlist,
   top10Keys,
+  progressMap,
   onClose,
   onPlay,
   onSelectItem,
@@ -242,30 +245,46 @@ export function DetailsPage({
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
-            {Array.from({ length: epCount }, (_, idx) => idx + 1).map((ep) => (
-              <div
-                key={ep}
-                className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#14141a] px-3 py-2.5 transition-colors hover:border-[#e50914]/70"
-              >
-                <button
-                  type="button"
-                  onClick={() => onPlay(item, selectedSeason, ep)}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[0.82rem] font-semibold text-white"
+            {Array.from({ length: epCount }, (_, idx) => idx + 1).map((ep) => {
+              const epRatio =
+                progressMap?.[`${item.type}:${item.id}`]?.episodes?.[
+                  `${selectedSeason}:${ep}`
+                ] ?? 0;
+              const epPct =
+                epRatio > 0 ? Math.max(6, Math.min(100, Math.round(epRatio * 100))) : 0;
+              return (
+                <div
+                  key={ep}
+                  className="relative flex items-center justify-between gap-2 overflow-hidden rounded-lg border border-white/10 bg-[#14141a] px-3 py-2.5 transition-colors hover:border-[#e50914]/70"
                 >
-                  <Play className="h-3.5 w-3.5 shrink-0 fill-[#e50914] text-[#e50914]" />
-                  <span className="truncate">Épisode {ep}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDownload(item, selectedSeason, ep)}
-                  title={`Télécharger S${selectedSeason} E${ep}`}
-                  aria-label={`Télécharger Saison ${selectedSeason} Épisode ${ep}`}
-                  className="cursor-pointer rounded border border-white/15 bg-black/50 px-1.5 py-0.5 text-[0.7rem] text-zinc-300 hover:border-[#e50914] hover:text-white"
-                >
-                  ⬇
-                </button>
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    onClick={() => onPlay(item, selectedSeason, ep)}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[0.82rem] font-semibold text-white"
+                  >
+                    <Play className="h-3.5 w-3.5 shrink-0 fill-[#e50914] text-[#e50914]" />
+                    <span className="truncate">Épisode {ep}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDownload(item, selectedSeason, ep)}
+                    title={`Télécharger S${selectedSeason} E${ep}`}
+                    aria-label={`Télécharger Saison ${selectedSeason} Épisode ${ep}`}
+                    className="cursor-pointer rounded border border-white/15 bg-black/50 px-1.5 py-0.5 text-[0.7rem] text-zinc-300 hover:border-[#e50914] hover:text-white"
+                  >
+                    ⬇
+                  </button>
+                  {epPct > 0 && (
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/15">
+                      <div
+                        className="h-full bg-[#e50914]"
+                        style={{ width: `${epPct}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -286,7 +305,8 @@ export function DetailsPage({
                 }
                 isRecent={sim.year >= 2022}
                 isSaved={watchlist.includes(sim.id)}
-                onPlay={(it) => onPlay(it)}
+                progressEntry={progressMap?.[`${sim.type}:${sim.id}`]}
+                onPlay={onPlay}
                 onInfo={onSelectItem}
                 onToggleSave={onToggleSave}
                 onDownload={(it) => onDownload(it)}

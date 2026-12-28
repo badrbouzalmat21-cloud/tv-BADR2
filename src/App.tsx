@@ -32,6 +32,11 @@ import {
   setSavedArray,
   setSavedString,
 } from "./utils/stream";
+import {
+  loadWatchProgress,
+  upsertWatchProgress,
+  type WatchProgressMap,
+} from "./utils/watchProgress";
 
 type NavKey = "all" | "movie" | "tv" | "saved";
 
@@ -80,6 +85,9 @@ export default function App() {
 
   const [watchlist, setWatchlist] = useState<string[]>(() =>
     getSavedArray(WATCHLIST_KEY)
+  );
+  const [watchProgress, setWatchProgress] = useState<WatchProgressMap>(() =>
+    loadWatchProgress()
   );
   const [activeSubLang, setActiveSubLang] = useState<string>(() => {
     const saved = getSavedString(SUB_LANG_KEY, "ar");
@@ -334,6 +342,15 @@ export default function App() {
     );
   }, []);
 
+  const handleProgressUpdate = useCallback(
+    (item: CatalogItem, progress: number, season = 1, episode = 1) => {
+      setWatchProgress((prev) =>
+        upsertWatchProgress(prev, item.type, item.id, progress, season, episode)
+      );
+    },
+    []
+  );
+
   const handlePlay = useCallback((item: CatalogItem, season = 1, episode = 1) => {
     setActiveProvider("p2");
     setActiveFlowServer((prev) =>
@@ -344,6 +361,9 @@ export default function App() {
     setPlaySeason(season);
     setPlayEpisode(episode);
     setPlayingItem(item);
+    setWatchProgress((prev) =>
+      upsertWatchProgress(prev, item.type, item.id, 0.06, season, episode)
+    );
   }, []);
 
   const handleOpenInfo = useCallback((item: CatalogItem) => {
@@ -584,6 +604,7 @@ export default function App() {
                 items={savedItems}
                 watchlist={watchlist}
                 top10Keys={top10Set}
+                progressMap={watchProgress}
                 onPlay={handlePlay}
                 onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
@@ -603,6 +624,7 @@ export default function App() {
               items={trending2027Items}
               watchlist={watchlist}
               top10Keys={top10Set}
+              progressMap={watchProgress}
               rankMap={top10RankMap}
               onPlay={handlePlay}
               onInfo={handleOpenInfo}
@@ -621,6 +643,7 @@ export default function App() {
               items={newestItems}
               watchlist={watchlist}
               top10Keys={top10Set}
+              progressMap={watchProgress}
               rankMap={top10RankMap}
               onPlay={handlePlay}
               onInfo={handleOpenInfo}
@@ -634,6 +657,7 @@ export default function App() {
                 items={top10Items}
                 watchlist={watchlist}
                 top10Keys={top10Set}
+                progressMap={watchProgress}
                 rankMap={top10RankMap}
                 onPlay={handlePlay}
                 onInfo={handleOpenInfo}
@@ -649,6 +673,7 @@ export default function App() {
                 items={row.items}
                 watchlist={watchlist}
                 top10Keys={top10Set}
+                progressMap={watchProgress}
                 rankMap={top10RankMap}
                 onPlay={handlePlay}
                 onInfo={handleOpenInfo}
@@ -664,6 +689,7 @@ export default function App() {
                 items={seriesRowItems}
                 watchlist={watchlist}
                 top10Keys={top10Set}
+                progressMap={watchProgress}
                 onPlay={handlePlay}
                 onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
@@ -712,6 +738,7 @@ export default function App() {
                       isTop10={isTop10}
                       isRecent={isRecent}
                       isSaved={watchlist.includes(item.id)}
+                      progressEntry={watchProgress[key]}
                       rankNumber={rankNumber}
                       onPlay={handlePlay}
                       onInfo={handleOpenInfo}
@@ -810,6 +837,7 @@ export default function App() {
         activeFlowServer={activeFlowServer}
         activeSubLang={activeSubLang}
         shieldMode={shieldMode}
+        progressMap={watchProgress}
         onSeasonChange={setPlaySeason}
         onEpisodeChange={setPlayEpisode}
         onProviderChange={setActiveProvider}
@@ -817,6 +845,7 @@ export default function App() {
         onFlowServerChange={setActiveFlowServer}
         onSubLangChange={setActiveSubLang}
         onShieldModeCycle={cycleShieldMode}
+        onProgressUpdate={handleProgressUpdate}
         onOpenDownload={handleOpenDownload}
         onClose={() => setPlayingItem(null)}
       />
@@ -835,6 +864,7 @@ export default function App() {
         allItems={CATALOG}
         watchlist={watchlist}
         top10Keys={top10Set}
+        progressMap={watchProgress}
         onClose={() => setDetailsItem(null)}
         onPlay={handlePlay}
         onSelectItem={handleOpenInfo}

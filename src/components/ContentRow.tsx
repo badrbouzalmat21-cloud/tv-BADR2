@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CatalogItem } from "../data/catalog";
+import type { WatchProgressMap } from "../utils/watchProgress";
 import { LandscapeCard } from "./LandscapeCard";
 
 interface ContentRowProps {
@@ -7,8 +8,9 @@ interface ContentRowProps {
   items: CatalogItem[];
   watchlist: string[];
   top10Keys: Set<string>;
+  progressMap?: WatchProgressMap;
   rankMap?: Map<string, number>;
-  onPlay: (item: CatalogItem) => void;
+  onPlay: (item: CatalogItem, season?: number, episode?: number) => void;
   onInfo: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
   onDownload: (item: CatalogItem) => void;
@@ -22,6 +24,7 @@ export function ContentRow({
   items,
   watchlist,
   top10Keys,
+  progressMap,
   rankMap,
   onPlay,
   onInfo,
@@ -156,6 +159,7 @@ export function ContentRow({
                 isTop10={isTop10}
                 isRecent={isRecent}
                 isSaved={watchlist.includes(item.id)}
+                progressEntry={progressMap?.[key]}
                 rankNumber={rankNumber}
                 onPlay={onPlay}
                 onInfo={onInfo}

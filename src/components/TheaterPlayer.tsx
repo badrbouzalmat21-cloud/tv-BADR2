@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, ShieldCheck, SkipForward } from "lucide-react";
+import { ListVideo, Play, RefreshCw, ShieldCheck, SkipForward, X } from "lucide-react";
 import {
   FLOW_PROVIDERS,
   FRAME_SERVERS,
@@ -12,6 +12,10 @@ import {
   type ShieldMode,
 } from "../utils/adShield";
 import { buildPlayerUrl, tvEpisodeCounts } from "../utils/stream";
+import {
+  parseRuntimeMinutes,
+  type WatchProgressMap,
+} from "../utils/watchProgress";
 import { BrandLogo } from "./BrandLogo";
 
 const AUTO_FAILOVER_SECONDS = 10;
@@ -25,6 +29,7 @@ interface TheaterPlayerProps {
   activeFlowServer: string;
   activeSubLang: string;
   shieldMode: ShieldMode;
+  progressMap?: WatchProgressMap;
   onSeasonChange: (season: number) => void;
   onEpisodeChange: (episode: number) => void;
   onProviderChange: (provider: "p1" | "p2") => void;
@@ -32,6 +37,12 @@ interface TheaterPlayerProps {
   onFlowServerChange: (serverId: string) => void;
   onSubLangChange: (lang: string) => void;
   onShieldModeCycle: () => void;
+  onProgressUpdate?: (
+    item: CatalogItem,
+    progress: number,
+    season: number,
+    episode: number
+  ) => void;
   onOpenDownload: (item: CatalogItem, season: number, episode: number) => void;
   onClose: () => void;
 }
@@ -72,6 +83,25 @@ function isHostAllowedForMessage(origin: string): boolean {
   );
 }
 
+function extractProgressRatio(raw: unknown): number | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const data = (obj.data && typeof obj.data === "object"
+    ? obj.data
+    : obj) as Record<string, unknown>;
+
+  const cur = Number(data.currentTime ?? data.time ?? data.position);
+  const dur = Number(data.duration ?? data.length);
+  if (Number.isFinite(cur) && Number.isFinite(dur) && dur > 0 && cur >= 0) {
+    return Math.max(0.06, Math.min(1, cur / dur));
+  }
+  const pct = Number(data.progress ?? data.percent);
+  if (Number.isFinite(pct) && pct > 0) {
+    return Math.max(0.06, Math.min(1, pct > 1 ? pct / 100 : pct));
+  }
+  return null;
+}
+
 export function TheaterPlayer({
   item,
   season,
@@ -81,6 +111,7 @@ export function TheaterPlayer({
   activeFlowServer,
   activeSubLang,
   shieldMode,
+  progressMap,
   onSeasonChange,
   onEpisodeChange,
   onProviderChange,
@@ -88,6 +119,7 @@ export function TheaterPlayer({
   onFlowServerChange,
   onSubLangChange,
   onShieldModeCycle,
+  onProgressUpdate,
   onOpenDownload,
   onClose,
 }: TheaterPlayerProps) {
@@ -98,9 +130,14 @@ export function TheaterPlayer({
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const triedServersRef = useRef<Set<string>>(new Set());
+  const receivedRealProgressRef = useRef(false);
+  const openTimestampRef = useRef<number>(Date.now());
+  const lastReportedRef = useRef<number>(0);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
+  const [episodesOpen, setEpisodesOpen] = useState(false);
+  const [drawerSeason, setDrawerSeason] = useState(season);
   const [autoFailover, setAutoFailover] = useState(true);
   const [countdown, setCountdown] = useState<number>(AUTO_FAILOVER_SECONDS);
   const [watchdogStopped, setWatchdogStopped] = useState(false);
@@ -108,8 +145,9 @@ export function TheaterPlayer({
   const blockedCount = useBlockedCount();
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
-  const maxEp = item?.type === "tv" ? counts[season - 1] || 1 : 1;
   const isTv = item?.type === "tv";
+  const safeDrawerSeason = Math.max(1, Math.min(drawerSeason, counts.length || 1));
+  const drawerEpCount = isTv ? counts[safeDrawerSeason - 1] || 1 : 0;
 
   // Always request Arabic subtitles automatically where supported
   const playerUrl = item
@@ -126,6 +164,16 @@ export function TheaterPlayer({
 
   const useSandbox = shouldSandboxIframe(shieldMode, activeProvider);
   const iframeKey = `${playerUrl}|${useSandbox ? "sb" : "nosb"}`;
+
+  // Sync drawer season with currently playing season when opening
+  useEffect(() => {
+    setDrawerSeason(season);
+  }, [season, episodesOpen]);
+
+  // Close Episodes drawer whenever changing title
+  useEffect(() => {
+    setEpisodesOpen(false);
+  }, [item?.id, item?.type]);
 
   // Advance to the next untried 1Flow server
   const switchToNextFlowServer = useCallback(
@@ -161,13 +209,44 @@ export function TheaterPlayer({
     [activeFlowServer, onFlowServerChange]
   );
 
-  // Reset tried servers whenever the selected title/episode changes
+  // Reset tried servers & progress tracking whenever the selected title/episode changes
   const titleKey = item ? `${item.type}:${item.id}:${season}:${episode}` : "";
   useEffect(() => {
     triedServersRef.current.clear();
+    receivedRealProgressRef.current = false;
+    openTimestampRef.current = Date.now();
+    lastReportedRef.current = 0;
     setFailoverExhausted(false);
     setWatchdogStopped(false);
     setCountdown(AUTO_FAILOVER_SECONDS);
+    if (item && onProgressUpdate) {
+      onProgressUpdate(item, 0.06, season, episode);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [titleKey]);
+
+  // Elapsed-time fallback progress update every 20s when embed doesn't send timeupdate
+  useEffect(() => {
+    if (!item || !onProgressUpdate) return;
+    const runtimeSec = parseRuntimeMinutes(item.runtime, item.type) * 60;
+    const entry = progressMap?.[`${item.type}:${item.id}`];
+    const baseRatio =
+      item.type === "tv"
+        ? entry?.episodes?.[`${season}:${episode}`] ?? 0.06
+        : entry?.progress ?? 0.06;
+
+    const timer = window.setInterval(() => {
+      if (receivedRealProgressRef.current) return;
+      const elapsedSec = (Date.now() - openTimestampRef.current) / 1000;
+      const estimate = Math.min(0.95, baseRatio + elapsedSec / Math.max(600, runtimeSec));
+      if (estimate - lastReportedRef.current >= 0.01) {
+        lastReportedRef.current = estimate;
+        onProgressUpdate(item, estimate, season, episode);
+      }
+    }, 20000);
+
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [titleKey]);
 
   // Reset spinner + start fresh 10s watchdog when iframe source changes
@@ -188,7 +267,8 @@ export function TheaterPlayer({
       activeProvider !== "p2" ||
       !autoFailover ||
       watchdogStopped ||
-      failoverExhausted
+      failoverExhausted ||
+      episodesOpen
     ) {
       return;
     }
@@ -211,11 +291,12 @@ export function TheaterPlayer({
     autoFailover,
     watchdogStopped,
     failoverExhausted,
+    episodesOpen,
     iframeKey,
     switchToNextFlowServer,
   ]);
 
-  // Listen for iframe playback confirmation or fatal error postMessages
+  // Listen for iframe playback confirmation, real watch progress, or fatal error postMessages
   useEffect(() => {
     if (!item) return;
 
@@ -223,6 +304,15 @@ export function TheaterPlayer({
       if (!isHostAllowedForMessage(ev.origin)) return;
       const raw = ev.data;
       if (!raw || (typeof raw !== "object" && typeof raw !== "string")) return;
+
+      const ratio = extractProgressRatio(raw);
+      if (ratio !== null && onProgressUpdate) {
+        receivedRealProgressRef.current = true;
+        if (Math.abs(ratio - lastReportedRef.current) >= 0.02) {
+          lastReportedRef.current = ratio;
+          onProgressUpdate(item, ratio, season, episode);
+        }
+      }
 
       const text =
         typeof raw === "string"
@@ -270,7 +360,16 @@ export function TheaterPlayer({
       window.removeEventListener("message", onMessage);
       window.removeEventListener("blur", onBlur);
     };
-  }, [item, activeProvider, autoFailover, failoverExhausted, switchToNextFlowServer]);
+  }, [
+    item,
+    season,
+    episode,
+    activeProvider,
+    autoFailover,
+    failoverExhausted,
+    onProgressUpdate,
+    switchToNextFlowServer,
+  ]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -320,11 +419,13 @@ export function TheaterPlayer({
 
   const handleClose = () => {
     exitFs();
+    setEpisodesOpen(false);
     onClose();
   };
 
   const handleDownloadClick = () => {
     exitFs();
+    setEpisodesOpen(false);
     onOpenDownload(item, season, episode);
   };
 
@@ -346,12 +447,15 @@ export function TheaterPlayer({
     FRAME_SERVERS.find((s) => s.id === activeServer)?.label ?? "Auto";
 
   const metaParts = [isTv ? "Série" : "Film", item.year, item.genre, `★ ${item.rating}`];
+  if (isTv) metaParts.push(`S${season} · E${episode}`);
   if (item.runtime) metaParts.push(item.runtime);
   metaParts.push(
     activeProvider === "p2"
       ? `1Flow · ${activeFlowLabel}`
       : `frameXTV · ${activeFrameLabel}`
   );
+
+  const currentProgressEntry = progressMap?.[`${item.type}:${item.id}`];
 
   return (
     <div
@@ -383,76 +487,54 @@ export function TheaterPlayer({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 sm:justify-end sm:gap-2">
+        <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2">
+          {/* Luxury Red "Episodes" Pill Button replacing Season/Episode dropdowns */}
           {isTv && (
-            <div className="flex w-full items-center gap-1.5 sm:w-auto">
-              <select
-                value={season}
-                aria-label="Saison"
-                onChange={(e) => {
-                  const nextS = Number(e.target.value) || 1;
-                  onSeasonChange(nextS);
-                  onEpisodeChange(1);
-                }}
-                className="min-h-[36px] min-w-0 flex-1 cursor-pointer rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.76rem] text-white outline-none sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
-              >
-                {counts.map((epCount, idx) => (
-                  <option key={idx + 1} value={idx + 1}>
-                    Saison {idx + 1} ({epCount} ép.)
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={Math.min(episode, maxEp)}
-                aria-label="Épisode"
-                onChange={(e) => onEpisodeChange(Number(e.target.value) || 1)}
-                className="min-h-[36px] min-w-0 flex-1 cursor-pointer rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.76rem] text-white outline-none sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
-              >
-                {Array.from({ length: maxEp }, (_, idx) => idx + 1).map((ep) => (
-                  <option key={ep} value={ep}>
-                    Épisode {ep}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <button
+              type="button"
+              onClick={() => setEpisodesOpen((prev) => !prev)}
+              aria-expanded={episodesOpen}
+              aria-label="Ouvrir la liste des épisodes"
+              className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#ff4d57]/60 bg-gradient-to-b from-[#f01925] to-[#b5060f] px-4 py-1.5 text-[0.82rem] font-bold tracking-[-0.01em] text-white shadow-[0_6px_22px_rgba(229,9,20,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-all duration-150 hover:from-[#ff2532] hover:to-[#c90812] hover:shadow-[0_8px_26px_rgba(229,9,20,0.58),inset_0_1px_0_rgba(255,255,255,0.34)] active:scale-[0.97] sm:px-5 sm:text-[0.86rem]"
+            >
+              <ListVideo className="h-4 w-4 shrink-0 stroke-[2.2]" />
+              <span>Episodes</span>
+            </button>
           )}
 
-          <div className="flex w-full items-center gap-1.5 sm:w-auto sm:gap-2">
-            <button
-              type="button"
-              onClick={handleNextServer}
-              title="Passer rapidement au serveur suivant si celui-ci ne charge pas"
-              className="inline-flex min-h-[36px] flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
-            >
-              <SkipForward className="h-3.5 w-3.5 shrink-0" />
-              <span className="sm:hidden">Suivant</span>
-              <span className="hidden sm:inline">Serveur suivant</span>
-            </button>
+          <button
+            type="button"
+            onClick={handleNextServer}
+            title="Passer rapidement au serveur suivant si celui-ci ne charge pas"
+            className="inline-flex min-h-[36px] flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
+          >
+            <SkipForward className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">Suivant</span>
+            <span className="hidden sm:inline">Serveur suivant</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={handleDownloadClick}
-              title="Liens de téléchargement (1Flow / Magnet sans pub)"
-              className="min-h-[36px] flex-1 cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
-            >
-              ⬇ Télécharger
-            </button>
+          <button
+            type="button"
+            onClick={handleDownloadClick}
+            title="Liens de téléchargement (1Flow / Magnet sans pub)"
+            className="min-h-[36px] flex-1 cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
+          >
+            ⬇ Télécharger
+          </button>
 
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="min-h-[36px] flex-1 cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-zinc-500 sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
-            >
-              {isFullscreen ? "Quitter" : "Plein écran"}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="min-h-[36px] flex-1 cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-zinc-500 sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
+          >
+            {isFullscreen ? "Quitter" : "Plein écran"}
+          </button>
         </div>
       </div>
 
-      {/* Video stage + fixed transparent TV-BADR watermark */}
+      {/* Video stage + fixed transparent TV-BADR watermark + Episodes drawer */}
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
-        {/* Fixed transparent TV-BADR watermark (top-left of video frame, exact spot marked by user) */}
+        {/* Fixed transparent TV-BADR watermark (top-left of video frame) */}
         <div className="pointer-events-none absolute left-3 top-2.5 z-20 select-none sm:left-4 sm:top-3.5">
           <BrandLogo watermark />
         </div>
@@ -483,6 +565,137 @@ export function TheaterPlayer({
           referrerPolicy="no-referrer"
           {...(useSandbox ? { sandbox: SANDBOX_FLAGS } : {})}
         />
+
+        {/* Luxury Slide-Over Episodes Drawer (TV Series) */}
+        {isTv && episodesOpen && (
+          <div className="absolute inset-0 z-30 flex justify-end">
+            <button
+              type="button"
+              aria-label="Fermer la liste des épisodes"
+              onClick={() => setEpisodesOpen(false)}
+              className="flex-1 cursor-pointer border-0 bg-black/60 backdrop-blur-[2px]"
+            />
+            <aside
+              role="region"
+              aria-label="Sélecteur de saisons et épisodes"
+              className="flex h-full w-[min(370px,88vw)] flex-col border-l border-white/15 bg-[#0d0d12]/96 shadow-[-16px_0_48px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+            >
+              {/* Drawer Header */}
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+                <div className="min-w-0">
+                  <div className="font-display flex items-center gap-2 text-[0.98rem] font-extrabold text-white">
+                    <ListVideo className="h-4 w-4 shrink-0 text-[#e50914]" />
+                    <span className="truncate">Episodes</span>
+                  </div>
+                  <div className="truncate text-[0.72rem] text-zinc-400">
+                    {item.title} · Saison {season} Épisode {episode}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEpisodesOpen(false)}
+                  aria-label="Fermer"
+                  className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 transition-colors hover:border-[#e50914] hover:bg-[#e50914] hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Season Tabs */}
+              <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/10 px-4 py-2.5">
+                {counts.map((epCount, idx) => {
+                  const sNum = idx + 1;
+                  const active = sNum === safeDrawerSeason;
+                  return (
+                    <button
+                      key={sNum}
+                      type="button"
+                      onClick={() => setDrawerSeason(sNum)}
+                      className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 text-[0.76rem] font-bold transition-colors ${
+                        active
+                          ? "border-[#ff4d57]/60 bg-gradient-to-b from-[#f01925] to-[#b5060f] text-white shadow-[0_3px_12px_rgba(229,9,20,0.4)]"
+                          : "border-white/12 bg-[#16161e] text-zinc-300 hover:border-white/30 hover:text-white"
+                      }`}
+                    >
+                      Saison {sNum} ({epCount})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Episode List with watch timeline bars */}
+              <div className="flex-1 overflow-y-auto px-3 py-3">
+                <div className="space-y-1.5">
+                  {Array.from({ length: drawerEpCount }, (_, idx) => idx + 1).map((ep) => {
+                    const isPlaying = safeDrawerSeason === season && ep === episode;
+                    const epRatio =
+                      currentProgressEntry?.episodes?.[`${safeDrawerSeason}:${ep}`] ?? 0;
+                    const epPct =
+                      epRatio > 0
+                        ? Math.max(6, Math.min(100, Math.round(epRatio * 100)))
+                        : 0;
+
+                    return (
+                      <button
+                        key={ep}
+                        type="button"
+                        onClick={() => {
+                          onSeasonChange(safeDrawerSeason);
+                          onEpisodeChange(ep);
+                          setEpisodesOpen(false);
+                        }}
+                        className={`relative flex w-full cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                          isPlaying
+                            ? "border-[#e50914] bg-[#e50914]/16 text-white shadow-[0_4px_16px_rgba(229,9,20,0.2)]"
+                            : "border-white/10 bg-[#15151c] text-zinc-200 hover:border-white/30 hover:bg-[#1c1c25]"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
+                              isPlaying
+                                ? "bg-[#e50914] text-white"
+                                : "bg-white/10 text-zinc-200"
+                            }`}
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-[0.84rem] font-bold">
+                              Épisode {ep}
+                            </div>
+                            <div className="text-[0.69rem] text-zinc-400 tabular-nums">
+                              {isPlaying
+                                ? "En cours"
+                                : epPct > 0
+                                  ? `Vu ${epPct}%`
+                                  : `Saison ${safeDrawerSeason}`}
+                            </div>
+                          </div>
+                        </div>
+
+                        {isPlaying && (
+                          <span className="shrink-0 rounded-full bg-[#e50914] px-2 py-0.5 text-[0.64rem] font-bold uppercase tracking-[0.04em] text-white">
+                            Actif
+                          </span>
+                        )}
+
+                        {epPct > 0 && (
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/15">
+                            <div
+                              className="h-full bg-[#e50914]"
+                              style={{ width: `${epPct}%` }}
+                            />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
       </div>
 
       {/* Bottom controls — source switcher + auto-failover + server selector row */}

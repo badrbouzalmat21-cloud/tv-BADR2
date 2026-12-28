@@ -2,15 +2,17 @@ import { useState } from "react";
 import { Info } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { fallbackGradient } from "../utils/stream";
+import type { WatchProgressEntry } from "../utils/watchProgress";
 
 interface LandscapeCardProps {
   item: CatalogItem;
   isTop10: boolean;
   isRecent: boolean;
   isSaved: boolean;
+  progressEntry?: WatchProgressEntry;
   rankNumber?: number;
   className?: string;
-  onPlay: (item: CatalogItem) => void;
+  onPlay: (item: CatalogItem, season?: number, episode?: number) => void;
   onInfo: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
   onDownload: (item: CatalogItem) => void;
@@ -21,6 +23,7 @@ export function LandscapeCard({
   isTop10,
   isRecent,
   isSaved,
+  progressEntry,
   rankNumber,
   className = "",
   onPlay,
@@ -31,6 +34,11 @@ export function LandscapeCard({
   void isRecent;
   const [imgFailed, setImgFailed] = useState(false);
   const hasPoster = Boolean(item.posterUrl && !imgFailed);
+  const progressPct = progressEntry
+    ? Math.max(6, Math.min(100, Math.round(progressEntry.progress * 100)))
+    : 0;
+  const resumeSeason = item.type === "tv" ? progressEntry?.season ?? 1 : 1;
+  const resumeEpisode = item.type === "tv" ? progressEntry?.episode ?? 1 : 1;
 
   const metaLine = [
     item.year,
@@ -42,7 +50,7 @@ export function LandscapeCard({
 
   return (
     <article
-      onClick={() => onPlay(item)}
+      onClick={() => onPlay(item, resumeSeason, resumeEpisode)}
       className={`catalog-card group relative aspect-[16/9] cursor-pointer overflow-hidden rounded-[8px] border border-white/[0.08] bg-[#121216] transition-all duration-200 hover:z-20 hover:scale-[1.04] hover:border-white/35 hover:shadow-[0_18px_38px_rgba(0,0,0,0.82)] ${className}`}
     >
       {/* Dynamic color base */}
@@ -176,6 +184,19 @@ export function LandscapeCard({
       </div>
 
 
+      {/* Watch progress timeline bar for started/watched movies & series */}
+      {progressPct > 0 && (
+        <div
+          aria-label={`Progression ${progressPct}%`}
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3.5px] bg-white/25"
+        >
+          <div
+            className="h-full bg-gradient-to-r from-[#ff2a36] to-[#e50914] shadow-[0_0_8px_rgba(229,9,20,0.85)] transition-[width] duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      )}
+
       {/* Rich Desktop Hover Info Overlay */}
       <div className="pointer-events-none absolute inset-0 z-20 hidden flex-col justify-between bg-[#0a0a0f]/92 p-2.5 opacity-0 backdrop-blur-[4px] transition-opacity duration-200 sm:flex sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
         <div className="min-h-0">
@@ -190,6 +211,16 @@ export function LandscapeCard({
 
           <div className="mt-1 flex flex-wrap items-center gap-1 text-[0.63rem] font-medium text-zinc-300 tabular-nums">
             <span>{metaLine.join(" · ")}</span>
+            {progressPct > 0 && (
+              <>
+                <span className="text-zinc-500">·</span>
+                <span className="font-semibold text-[#ff4d57]">
+                  {item.type === "tv"
+                    ? `S${resumeSeason} E${resumeEpisode} · ${progressPct}%`
+                    : `Vu ${progressPct}%`}
+                </span>
+              </>
+            )}
             {item.director && (
               <>
                 <span className="text-zinc-500">·</span>
@@ -205,17 +236,17 @@ export function LandscapeCard({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 pt-1.5">
+        <div className="flex items-center gap-1.5 pb-1 pt-1.5">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onPlay(item);
+              onPlay(item, resumeSeason, resumeEpisode);
             }}
             className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[5px] border-0 bg-[#e50914] px-2 text-[0.68rem] font-bold text-white transition-colors hover:bg-[#c90812]"
           >
             <span>▶</span>
-            <span>Lire</span>
+            <span>{progressPct > 0 ? "Reprendre" : "Lire"}</span>
           </button>
           <button
             type="button"
