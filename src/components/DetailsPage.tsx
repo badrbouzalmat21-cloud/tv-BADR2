@@ -178,33 +178,33 @@ export function DetailsPage({
               </div>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center gap-2.5">
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => onPlay(item, isTv ? selectedSeason : 1, 1)}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.92rem] font-bold text-white shadow-lg shadow-black/50 transition-colors hover:bg-[#c90812]"
+                className="col-span-2 inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.9rem] font-bold text-white shadow-lg shadow-black/50 transition-colors hover:bg-[#c90812] sm:col-span-1 sm:text-[0.92rem]"
               >
-                <Play className="h-4 w-4 fill-current" />
+                <Play className="h-4 w-4 shrink-0 fill-current" />
                 <span>{isTv ? `Regarder S${selectedSeason} E1` : "Regarder"}</span>
               </button>
               <button
                 type="button"
                 onClick={() => onDownload(item, isTv ? selectedSeason : 1, 1)}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-white/25 bg-[#17171f] px-4 py-2 text-[0.88rem] font-semibold text-white transition-colors hover:border-[#e50914]"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/25 bg-[#17171f] px-3 py-2 text-[0.84rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:gap-2 sm:px-4 sm:text-[0.88rem]"
               >
-                <Download className="h-4 w-4" />
+                <Download className="h-4 w-4 shrink-0" />
                 <span>Télécharger</span>
               </button>
               <button
                 type="button"
                 onClick={() => onToggleSave(item.id)}
-                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border px-4 py-2 text-[0.88rem] font-semibold transition-colors ${
+                className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-[0.84rem] font-semibold transition-colors sm:px-4 sm:text-[0.88rem] ${
                   isSaved
                     ? "border-[#e50914] bg-[#e50914]/20 text-white"
                     : "border-white/25 bg-black/50 text-zinc-100 hover:border-white/50"
                 }`}
               >
-                {isSaved ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                {isSaved ? <Check className="h-4 w-4 shrink-0" /> : <Plus className="h-4 w-4 shrink-0" />}
                 <span>{isSaved ? "Dans ma liste" : "Ma liste"}</span>
               </button>
             </div>

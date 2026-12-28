@@ -70,7 +70,7 @@ function rank2027Score(item: CatalogItem, isTop10: boolean, isHero: boolean): nu
   return yearBonus + rating * 1.15 + (isTop10 ? 1.8 : 0) + (isHero ? 2.4 : 0);
 }
 
-const SHIELD_CYCLE: ShieldMode[] = ["auto", "strict", "off"];
+const SHIELD_CYCLE: ShieldMode[] = ["auto", "strict"];
 
 export default function App() {
   const [activeNav, setActiveNav] = useState<NavKey>("all");
@@ -94,7 +94,7 @@ export default function App() {
   });
   const [shieldMode, setShieldMode] = useState<ShieldMode>(() => {
     const saved = getSavedString(SHIELD_MODE_KEY, "auto");
-    return saved === "strict" || saved === "off" ? saved : "auto";
+    return saved === "strict" ? "strict" : "auto";
   });
 
   const [activeProvider, setActiveProvider] = useState<"p1" | "p2">("p2");
@@ -339,6 +339,12 @@ export default function App() {
   }, []);
 
   const handlePlay = useCallback((item: CatalogItem, season = 1, episode = 1) => {
+    setActiveProvider("p2");
+    setActiveFlowServer((prev) =>
+      FLOW_PROVIDERS.some((p) => p.id === prev)
+        ? prev
+        : FLOW_PROVIDERS[0]?.id ?? "MAIN_1"
+    );
     setPlaySeason(season);
     setPlayEpisode(episode);
     setPlayingItem(item);
@@ -375,9 +381,9 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0b0b0e] text-[#f4f4f5]">
       {/* Top owner / credit bar */}
-      <div className="border-b border-[#18181f] bg-[#07070a] text-[0.72rem] text-zinc-400">
-        <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5 sm:grid sm:grid-cols-3">
-          <span className="sm:justify-self-start">
+      <div className="border-b border-[#18181f] bg-[#07070a] text-[0.7rem] text-zinc-400 sm:text-[0.72rem]">
+        <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-center gap-x-4 gap-y-1 py-1.5 text-center sm:grid sm:grid-cols-3 sm:text-left">
+          <span className="whitespace-nowrap sm:justify-self-start">
             <strong className="font-semibold text-white">© 2026 badr-tv</strong> · Tous
             droits réservés
           </span>
@@ -396,12 +402,13 @@ export default function App() {
             <button
               type="button"
               onClick={cycleShieldMode}
-              title="Mode bouclier anti-pub"
-              className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[0.72rem] font-medium text-emerald-400 transition-opacity hover:opacity-80"
+              title="Anti-pub toujours actif"
+              className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[0.7rem] font-semibold text-emerald-400 transition-opacity hover:opacity-80 sm:text-[0.72rem]"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>
-                Anti-pub {shieldMode === "strict" ? "Strict" : shieldMode === "auto" ? "Auto" : "Off"}
+                Anti-pub ON
+                {shieldMode === "strict" ? " · Strict" : ""}
                 {blockedCount > 0 ? ` (${blockedCount})` : ""}
               </span>
             </button>
@@ -409,14 +416,16 @@ export default function App() {
         </div>
       </div>
 
-      {/* Sticky Header */}
+      {/* Sticky Header — 2 clean rows on mobile so every button & label stays fully visible */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0b0e]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-[58px] w-[min(1440px,96%)] items-center justify-between gap-3 sm:h-16 xl:grid xl:grid-cols-[1fr_minmax(280px,420px)_1fr]">
-          <div className="flex min-w-0 items-center gap-3 sm:gap-5 xl:justify-self-start">
+        <div className="mx-auto flex w-[min(1440px,96%)] flex-col gap-2 py-2 md:h-16 md:flex-row md:items-center md:justify-between md:gap-3 md:py-0 xl:grid xl:grid-cols-[1fr_minmax(280px,420px)_1fr]">
+          {/* Row 1 (Mobile) / Left zone (Desktop) */}
+          <div className="flex w-full items-center justify-between gap-3 md:w-auto md:justify-start md:gap-5 xl:justify-self-start">
             <BrandLogo onClick={() => navigate("all")} />
 
+            {/* Desktop nav (inline) */}
             <nav
-              className="no-scrollbar flex items-center gap-1 overflow-x-auto sm:gap-1.5"
+              className="hidden items-center gap-1.5 md:flex"
               aria-label="Navigation principale"
             >
               {NAV_ITEMS.map((nav) => {
@@ -426,7 +435,7 @@ export default function App() {
                     key={nav.key}
                     type="button"
                     onClick={() => navigate(nav.key)}
-                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border-0 px-2.5 py-1 text-[0.8rem] font-semibold transition-colors sm:px-3 sm:text-[0.85rem] ${
+                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border-0 px-3 py-1 text-[0.85rem] font-semibold transition-colors ${
                       active
                         ? "bg-[#e50914] text-white"
                         : "bg-transparent text-zinc-300 hover:bg-white/10 hover:text-white"
@@ -437,7 +446,51 @@ export default function App() {
                 );
               })}
             </nav>
+
+            {/* Mobile search toggle */}
+            <button
+              type="button"
+              onClick={toggleSearch}
+              aria-label={searchOpen ? "Fermer la recherche" : "Rechercher"}
+              className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#16161b] px-3 text-[0.78rem] font-medium text-zinc-200 transition-colors hover:border-white/35 md:hidden"
+            >
+              {searchOpen ? (
+                <>
+                  <X className="h-4 w-4" />
+                  <span>Fermer</span>
+                </>
+              ) : (
+                <>
+                  <Search className="h-4 w-4" />
+                  <span>Rechercher</span>
+                </>
+              )}
+            </button>
           </div>
+
+          {/* Mobile Row 2: 4-column nav grid so all 4 buttons are 100% visible with no clipping */}
+          <nav
+            className="grid w-full grid-cols-4 gap-1.5 md:hidden"
+            aria-label="Navigation mobile"
+          >
+            {NAV_ITEMS.map((nav) => {
+              const active = activeNav === nav.key;
+              return (
+                <button
+                  key={nav.key}
+                  type="button"
+                  onClick={() => navigate(nav.key)}
+                  className={`min-h-[34px] w-full cursor-pointer whitespace-nowrap rounded-md border px-1 py-1 text-center text-[0.76rem] font-semibold transition-colors ${
+                    active
+                      ? "border-[#e50914] bg-[#e50914] text-white"
+                      : "border-white/10 bg-[#15151b] text-zinc-200 active:bg-white/15"
+                  }`}
+                >
+                  {nav.label}
+                </button>
+              );
+            })}
+          </nav>
 
           {/* Centered Search Bar (Desktop) */}
           <div className="relative hidden w-full max-w-[420px] flex-1 md:block xl:mx-auto xl:justify-self-center">
@@ -462,21 +515,8 @@ export default function App() {
             )}
           </div>
 
-          {/* Right zone: Mobile search toggle only (keeps desktop header cleanly balanced) */}
-          <div className="flex shrink-0 items-center md:justify-self-end">
-            <button
-              type="button"
-              onClick={toggleSearch}
-              aria-label={searchOpen ? "Fermer la recherche" : "Rechercher"}
-              className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#16161b] px-2.5 text-[0.8rem] font-medium text-zinc-200 transition-colors hover:border-white/35 md:hidden"
-            >
-              {searchOpen ? (
-                <X className="h-4 w-4" />
-              ) : (
-                <Search className="h-4 w-4" />
-              )}
-            </button>
-          </div>
+          {/* Right spacer for balanced xl 3-column grid */}
+          <div className="hidden xl:block" aria-hidden="true" />
         </div>
 
         {/* Expandable Search Bar (Mobile) */}

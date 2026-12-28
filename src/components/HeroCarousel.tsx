@@ -133,9 +133,9 @@ export function HeroCarousel({
       )}
 
       {/* Content */}
-      <div className="relative z-10 mx-auto w-[min(1360px,94%)] pb-7 pt-24 sm:pb-10">
+      <div className="relative z-10 mx-auto w-[min(1360px,94%)] pb-6 pt-20 sm:pb-10 sm:pt-24">
         <div className="max-w-[640px]">
-          <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.74rem] tabular-nums text-zinc-200">
+          <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.72rem] tabular-nums text-zinc-200 sm:mb-2.5 sm:gap-x-2 sm:text-[0.74rem]">
             <span className="font-bold uppercase tracking-[0.06em] text-[#e50914]">
               À la une · {activeIdx + 1}/{count}
             </span>
@@ -155,21 +155,21 @@ export function HeroCarousel({
             )}
           </div>
 
-          <h1 className="font-display m-0 text-[clamp(1.85rem,5vw,3.3rem)] font-black leading-[1.04] tracking-[-0.03em] text-white drop-shadow-[0_3px_14px_rgba(0,0,0,0.8)]">
+          <h1 className="font-display m-0 text-[clamp(1.65rem,5vw,3.3rem)] font-black leading-[1.06] tracking-[-0.03em] text-white drop-shadow-[0_3px_14px_rgba(0,0,0,0.8)]">
             {item.title}
           </h1>
 
           {item.synopsis && (
-            <p className="mt-3 line-clamp-3 max-w-[54ch] text-[0.9rem] leading-relaxed text-zinc-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] sm:text-[0.96rem]">
+            <p className="mt-2.5 line-clamp-3 max-w-[54ch] text-[0.86rem] leading-relaxed text-zinc-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] sm:mt-3 sm:text-[0.96rem]">
               {item.synopsis}
             </p>
           )}
 
-          <div className="mt-5 flex flex-wrap items-center gap-2.5">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
             <button
               type="button"
               onClick={() => onPlay(item)}
-              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.9rem] font-bold text-white shadow-lg shadow-black/40 transition-colors hover:bg-[#c90812]"
+              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-3.5 py-2 text-[0.84rem] font-bold text-white shadow-lg shadow-black/40 transition-colors hover:bg-[#c90812] sm:px-5 sm:text-[0.9rem]"
             >
               <span>▶</span>
               <span>Regarder</span>
@@ -177,7 +177,7 @@ export function HeroCarousel({
             <button
               type="button"
               onClick={() => onInfo(item)}
-              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-white/30 bg-black/60 px-4 py-2 text-[0.86rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/60 hover:bg-black/75"
+              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/30 bg-black/60 px-3 py-2 text-[0.82rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/60 hover:bg-black/75 sm:px-4 sm:text-[0.86rem]"
             >
               <span>ℹ</span>
               <span>Plus d&apos;infos</span>
@@ -185,7 +185,7 @@ export function HeroCarousel({
             <button
               type="button"
               onClick={() => onDownload(item)}
-              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-white/25 bg-[#17171d]/85 px-4 py-2 text-[0.86rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/50"
+              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/25 bg-[#17171d]/85 px-3 py-2 text-[0.82rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/50 sm:px-4 sm:text-[0.86rem]"
             >
               <span>⬇</span>
               <span>Télécharger</span>
@@ -193,7 +193,7 @@ export function HeroCarousel({
             <button
               type="button"
               onClick={() => onToggleSave(item.id)}
-              className={`inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg border px-4 py-2 text-[0.86rem] font-semibold backdrop-blur-sm transition-colors ${
+              className={`inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-[0.82rem] font-semibold backdrop-blur-sm transition-colors sm:px-4 sm:text-[0.86rem] ${
                 isSaved
                   ? "border-[#e50914]/70 bg-[#e50914]/25 text-white"
                   : "border-white/20 bg-black/55 text-zinc-100 hover:border-white/45"

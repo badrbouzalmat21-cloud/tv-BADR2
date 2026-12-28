@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type ShieldMode = "auto" | "strict" | "off";
+export type ShieldMode = "auto" | "strict";
 
 export const SHIELD_MODE_KEY = "tv_badr_shield_mode_v1";
 
@@ -87,13 +87,13 @@ export function sanitizeExternalUrl(raw: unknown): string {
 }
 
 export function shouldSandboxIframe(
-  mode: ShieldMode,
+  _mode: ShieldMode,
   provider: "p1" | "p2"
 ): boolean {
-  if (mode === "strict") return true;
-  if (mode === "off") return false;
-  // Auto mode: sandbox frameXTV strictly, allow 1Flow embeds to load without sandbox refusal
-  return provider !== "p2";
+  // 1Flow embeds (vidy.st, viduki, vidfast, vidlink, vidrock, vidzee) refuse sandboxed iframes
+  if (provider === "p2") return false;
+  // Anti-pub stays permanently ON: frameXTV is always sandboxed
+  return true;
 }
 
 type ShieldListener = (count: number) => void;
