@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Shield, ShieldAlert, ShieldCheck, SkipForward } from "lucide-react";
 import {
   FLOW_PROVIDERS,
@@ -33,6 +33,28 @@ interface TheaterPlayerProps {
   onClose: () => void;
 }
 
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  msFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+  msExitFullscreen?: () => Promise<void> | void;
+};
+
+type FullscreenElement = HTMLDivElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+  msRequestFullscreen?: () => Promise<void> | void;
+};
+
+function getFsElement(): Element | null {
+  const doc = document as FullscreenDocument;
+  return (
+    document.fullscreenElement ||
+    doc.webkitFullscreenElement ||
+    doc.msFullscreenElement ||
+    null
+  );
+}
+
 export function TheaterPlayer({
   item,
   season,
@@ -55,6 +77,8 @@ export function TheaterPlayer({
   void activeSubLang;
   void onSubLangChange;
 
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
   const blockedCount = useBlockedCount();
 
@@ -82,13 +106,59 @@ export function TheaterPlayer({
     setFrameLoaded(false);
   }, [iframeKey]);
 
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(getFsElement()));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("webkitfullscreenchange", onFsChange);
+    };
+  }, []);
+
   if (!item) return null;
 
+  const exitFs = () => {
+    const doc = document as FullscreenDocument;
+    if (!getFsElement()) return;
+    try {
+      const p =
+        document.exitFullscreen?.() ??
+        doc.webkitExitFullscreen?.() ??
+        doc.msExitFullscreen?.();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch {
+      // ignore
+    }
+  };
+
+  const toggleFullscreen = () => {
+    if (getFsElement()) {
+      exitFs();
+      return;
+    }
+    const el = overlayRef.current as FullscreenElement | null;
+    if (!el) return;
+    try {
+      const p =
+        el.requestFullscreen?.() ??
+        el.webkitRequestFullscreen?.() ??
+        el.msRequestFullscreen?.();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch {
+      // ignore
+    }
+  };
+
   const handleClose = () => {
+    exitFs();
     onClose();
   };
 
   const handleDownloadClick = () => {
+    exitFs();
     onOpenDownload(item, season, episode);
   };
 
@@ -123,10 +193,13 @@ export function TheaterPlayer({
 
   return (
     <div
+      ref={overlayRef}
       role="dialog"
       aria-modal="true"
       aria-label="Lecteur vidéo"
-      className="theater-overlay fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col overflow-hidden bg-black"
+      className={`theater-overlay fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col overflow-hidden bg-black ${
+        isFullscreen ? "is-fullscreen" : ""
+      }`}
     >
       {/* Top bar — clean & minimal (no AR Subs or Plein écran buttons) */}
       <div className="theater-top flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#1d1d24] bg-[#0a0a0d] px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
@@ -200,6 +273,14 @@ export function TheaterPlayer({
             className="min-h-[36px] cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-semibold text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914]"
           >
             ⬇ Télécharger
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="min-h-[36px] cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-semibold text-white transition-colors hover:border-zinc-500"
+          >
+            {isFullscreen ? "Quitter" : "Plein écran"}
           </button>
         </div>
       </div>
