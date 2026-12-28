@@ -41,6 +41,7 @@ export function DownloadSheet({
   const [dlError, setDlError] = useState("");
   const [dlLoading, setDlLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [magnetNotice, setMagnetNotice] = useState<string>("");
   const magnetCacheRef = useRef<Record<string, MagnetCacheEntry>>({});
   const [, setCacheTick] = useState(0);
 
@@ -52,11 +53,12 @@ export function DownloadSheet({
     setSeason(Math.max(1, Math.min(initialSeason || 1, counts.length || 1)));
     setEpisode(initialEpisode || 1);
     setCopiedId(null);
+    setMagnetNotice("");
   }, [item, initialSeason, initialEpisode, counts.length]);
 
   // Lazy load /dl-data.json only when the download sheet is opened
   useEffect(() => {
-    if (!item || dlPack || dlLoading) return;
+    if (!item || dlPack) return;
     let cancelled = false;
     setDlLoading(true);
     setDlError("");
@@ -76,7 +78,7 @@ export function DownloadSheet({
     return () => {
       cancelled = true;
     };
-  }, [item, dlPack, dlLoading]);
+  }, [item, dlPack]);
 
   const maxEp = item?.type === "tv" ? counts[season - 1] || 1 : 1;
   const safeEpisode = Math.min(episode, maxEp);
@@ -152,8 +154,27 @@ export function DownloadSheet({
       setCopiedId(id);
       window.setTimeout(() => {
         setCopiedId((prev) => (prev === id ? null : prev));
-      }, 1400);
+      }, 1600);
     }
+  };
+
+  const handleMagnetClick = (magnet: string, id: string) => {
+    // Allow native magnet: protocol launch, and copy + notify in case browser/preview has no torrent handler
+    void copyToClipboard(magnet).then((ok) => {
+      if (ok) {
+        setCopiedId(id);
+        setMagnetNotice(
+          "Lien Magnet copié ! Si aucune app ne s'ouvre, collez-le dans qBittorrent, Flud, LibreTorrent ou Stremio."
+        );
+        window.setTimeout(() => {
+          setCopiedId((prev) => (prev === id ? null : prev));
+        }, 2200);
+      } else {
+        setMagnetNotice(
+          "Si le lien ne s'ouvre pas, utilisez Copier puis collez-le dans qBittorrent, Flud ou Stremio."
+        );
+      }
+    });
   };
 
   return (
@@ -352,6 +373,19 @@ export function DownloadSheet({
                 </div>
               ) : (
                 <>
+                  <div className="mb-2 rounded-[9px] border border-[#242430] bg-[#14141b] px-3 py-2 text-[0.74rem] leading-snug text-zinc-300">
+                    {magnetNotice ? (
+                      <span className="font-medium text-emerald-300">{magnetNotice}</span>
+                    ) : (
+                      <span>
+                        Nécessite une app Torrent (<strong className="text-white">qBittorrent</strong>,{" "}
+                        <strong className="text-white">Flud</strong>,{" "}
+                        <strong className="text-white">LibreTorrent</strong> ou{" "}
+                        <strong className="text-white">Stremio</strong>). Cliquer ouvre l&apos;app et copie
+                        le lien automatiquement.
+                      </span>
+                    )}
+                  </div>
                   {magnetEntry.result.items.slice(0, MAGNET_LIMIT).map((m, idx) => {
                     const rowId = `${m.infoHash}-${idx}`;
                     const isCopied = copiedId === rowId;
@@ -359,8 +393,12 @@ export function DownloadSheet({
                       <div key={rowId} className="my-[7px] flex items-stretch gap-2">
                         <a
                           href={m.magnet}
-                          rel="noopener noreferrer"
-                          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border border-[#23232e] bg-[#15151c] px-3 py-2.5 text-zinc-200 no-underline transition-colors hover:border-[#e50914]/70"
+                          onClick={() => handleMagnetClick(m.magnet, rowId)}
+                          className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border bg-[#15151c] px-3 py-2.5 text-zinc-200 no-underline transition-colors ${
+                            isCopied
+                              ? "border-emerald-500/70"
+                              : "border-[#23232e] hover:border-[#e50914]/70"
+                          }`}
                         >
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[0.82rem] font-semibold text-white">
@@ -370,14 +408,22 @@ export function DownloadSheet({
                               {m.meta || "Magnet"}
                             </small>
                           </span>
-                          <span className="shrink-0 whitespace-nowrap text-[0.75rem] font-bold text-[#e50914]">
-                            🧲 Magnet
+                          <span
+                            className={`shrink-0 whitespace-nowrap text-[0.75rem] font-bold ${
+                              isCopied ? "text-emerald-400" : "text-[#e50914]"
+                            }`}
+                          >
+                            {isCopied ? "Copié ✓" : "🧲 Ouvrir"}
                           </span>
                         </a>
                         <button
                           type="button"
                           onClick={() => handleCopy(m.magnet, rowId)}
-                          className="min-w-[68px] shrink-0 cursor-pointer whitespace-nowrap rounded-[10px] border border-[#30303b] bg-[#17171d] px-2.5 text-[0.72rem] font-bold text-zinc-200 transition-colors hover:border-[#e50914] hover:text-white"
+                          className={`min-w-[70px] shrink-0 cursor-pointer whitespace-nowrap rounded-[10px] border px-2.5 text-[0.72rem] font-bold transition-colors ${
+                            isCopied
+                              ? "border-emerald-500/70 bg-emerald-950/60 text-emerald-300"
+                              : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-[#e50914] hover:text-white"
+                          }`}
                         >
                           {isCopied ? "Copié ✓" : "Copier"}
                         </button>
