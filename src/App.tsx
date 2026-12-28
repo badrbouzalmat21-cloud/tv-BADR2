@@ -70,7 +70,6 @@ function rank2027Score(item: CatalogItem, isTop10: boolean, isHero: boolean): nu
   return yearBonus + rating * 1.15 + (isTop10 ? 1.8 : 0) + (isHero ? 2.4 : 0);
 }
 
-const SHIELD_CYCLE: ShieldMode[] = ["auto", "strict"];
 
 export default function App() {
   const [activeNav, setActiveNav] = useState<NavKey>("all");
@@ -92,10 +91,7 @@ export default function App() {
       ? saved
       : FLOW_PROVIDERS[0]?.id ?? "MAIN_1";
   });
-  const [shieldMode, setShieldMode] = useState<ShieldMode>(() => {
-    const saved = getSavedString(SHIELD_MODE_KEY, "auto");
-    return saved === "strict" ? "strict" : "auto";
-  });
+  const [shieldMode] = useState<ShieldMode>("strict");
 
   const [activeProvider, setActiveProvider] = useState<"p1" | "p2">("p2");
   const [activeServer, setActiveServer] = useState<string>("");
@@ -362,10 +358,7 @@ export default function App() {
   );
 
   const cycleShieldMode = useCallback(() => {
-    setShieldMode((prev) => {
-      const idx = SHIELD_CYCLE.indexOf(prev);
-      return SHIELD_CYCLE[(idx + 1) % SHIELD_CYCLE.length];
-    });
+    // Anti-pub ON · Strict stays permanently enabled for all users
   }, []);
 
   const toggleSearch = () => {
@@ -399,19 +392,16 @@ export default function App() {
             </span>
           </a>
           <div className="flex items-center sm:justify-self-end">
-            <button
-              type="button"
-              onClick={cycleShieldMode}
-              title="Anti-pub toujours actif"
-              className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[0.7rem] font-semibold text-emerald-400 transition-opacity hover:opacity-80 sm:text-[0.72rem]"
+            <span
+              title="Anti-pub ON · Strict actif en permanence"
+              className="inline-flex items-center gap-1 whitespace-nowrap text-[0.7rem] font-semibold text-emerald-400 sm:text-[0.72rem]"
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               <span>
-                Anti-pub ON
-                {shieldMode === "strict" ? " · Strict" : ""}
+                Anti-pub ON · Strict
                 {blockedCount > 0 ? ` (${blockedCount})` : ""}
               </span>
-            </button>
+            </span>
           </div>
         </div>
       </div>
@@ -421,7 +411,7 @@ export default function App() {
         <div className="mx-auto flex w-[min(1440px,96%)] flex-col gap-2 py-2 md:h-16 md:flex-row md:items-center md:justify-between md:gap-3 md:py-0 xl:grid xl:grid-cols-[1fr_minmax(280px,420px)_1fr]">
           {/* Row 1 (Mobile) / Left zone (Desktop) */}
           <div className="flex w-full items-center justify-between gap-3 md:w-auto md:justify-start md:gap-5 xl:justify-self-start">
-            <BrandLogo onClick={() => navigate("all")} />
+            <BrandLogo onClick={() => window.location.reload()} />
 
             {/* Desktop nav (inline) */}
             <nav
@@ -737,31 +727,76 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-white/[0.06] bg-[#07070a] py-7 text-[0.78rem] text-zinc-400">
-        <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-between gap-4">
-          <span className="inline-flex flex-wrap items-center gap-2.5">
-            <img
-              src="/icon-64.png"
-              alt="TV-BADR"
-              width={30}
-              height={30}
-              decoding="async"
-              className="h-[30px] w-[30px] shrink-0 rounded-[7px] border border-[#24242c]"
-            />
-            <BrandLogo compact />
-            <span>· © 2026 badr-tv — Tous droits réservés</span>
-          </span>
-          <a
-            href="https://www.instagram.com/BouzalmatBadr/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white"
-          >
-            Support Instagram :{" "}
-            <span className="font-semibold text-[#e50914] hover:underline">
-              @BouzalmatBadr
-            </span>
-          </a>
+      <footer className="border-t border-white/[0.08] bg-[#07070a] py-8 text-[0.78rem] text-zinc-400">
+        <div className="mx-auto w-[min(1440px,96%)] space-y-5">
+          {/* Brand home/refresh button + Developer credit */}
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={() => {
+                window.scrollTo({ top: 0 });
+                if (
+                  window.location.pathname === "/" &&
+                  !window.location.search &&
+                  !window.location.hash
+                ) {
+                  window.location.reload();
+                } else {
+                  window.location.assign("/");
+                }
+              }}
+              aria-label="Retour à l'accueil et actualiser TV-BADR"
+              title="Retour à l'accueil et actualiser la page"
+              className="inline-flex cursor-pointer items-center gap-2.5 rounded-lg border border-transparent bg-transparent p-1 text-left transition-opacity hover:opacity-85 focus-visible:border-white/25 focus-visible:outline-none"
+            >
+              <img
+                src="/icon-64.png"
+                alt="TV-BADR"
+                width={32}
+                height={32}
+                decoding="async"
+                className="h-8 w-8 shrink-0 rounded-[7px] border border-[#24242c]"
+              />
+              <BrandLogo compact />
+            </button>
+
+            <a
+              href="https://www.instagram.com/BouzalmatBadr/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-[#101015] px-3.5 py-2 text-[0.78rem] text-zinc-300 no-underline transition-colors hover:border-[#e50914]/60 hover:text-white"
+            >
+              <span className="font-medium text-zinc-400">Développeur :</span>
+              <span className="font-bold text-[#e50914] hover:underline">
+                @BouzalmatBadr
+              </span>
+            </a>
+          </div>
+
+          {/* Professional copyright & intellectual property notice */}
+          <div className="border-t border-white/[0.06] pt-4 text-[0.73rem] leading-relaxed text-zinc-500">
+            <p className="m-0 font-semibold text-zinc-300">
+              © 2026 badr-tv (TV-BADR) — Tous droits réservés.
+            </p>
+            <p className="mt-2 max-w-[110ch]">
+              L&apos;ensemble de la conception graphique, de l&apos;architecture logicielle,
+              du code source, de l&apos;identité visuelle, du logo TV-BADR, des interfaces
+              utilisateur et des fonctionnalités intégrées à ce projet constitue une
+              propriété intellectuelle protégée. Toute reproduction, copie, modification,
+              redistribution, revente ou exploitation totale ou partielle, sous quelque
+              forme ou procédé que ce soit, sans autorisation écrite préalable est
+              strictement interdite et susceptible de poursuites conformément aux lois
+              applicables en matière de droit d&apos;auteur et de propriété intellectuelle.
+            </p>
+            <p className="mt-2 max-w-[110ch]">
+              TV-BADR n&apos;héberge aucun fichier vidéo sur ses propres serveurs et agit
+              uniquement comme une interface d&apos;indexation et de navigation permettant
+              l&apos;accès à des lecteurs et flux tiers disponibles publiquement sur Internet.
+              Pour toute demande officielle, collaboration technique, signalement ou
+              partenariat, vous pouvez nous contacter directement via le lien Instagram
+              ci-dessus.
+            </p>
+          </div>
         </div>
       </footer>
 

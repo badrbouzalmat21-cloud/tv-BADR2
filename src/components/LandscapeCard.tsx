@@ -28,6 +28,7 @@ export function LandscapeCard({
   onToggleSave,
   onDownload,
 }: LandscapeCardProps) {
+  void isRecent;
   const [imgFailed, setImgFailed] = useState(false);
   const hasPoster = Boolean(item.posterUrl && !imgFailed);
 
@@ -174,12 +175,6 @@ export function LandscapeCard({
         </div>
       </div>
 
-      {/* Bottom-center "Récemment ajouté" badge */}
-      {isRecent && (
-        <div className="pointer-events-none absolute bottom-0 left-1/2 z-10 -translate-x-1/2 rounded-t-[3px] bg-[#e50914] px-2 py-[2px] whitespace-nowrap text-[0.58rem] font-bold tracking-[0.02em] text-white shadow-sm shadow-black/60 transition-opacity duration-150 sm:text-[0.62rem] sm:group-hover:opacity-0">
-          Récemment ajouté
-        </div>
-      )}
 
       {/* Rich Desktop Hover Info Overlay */}
       <div className="pointer-events-none absolute inset-0 z-20 hidden flex-col justify-between bg-[#0a0a0f]/92 p-2.5 opacity-0 backdrop-blur-[4px] transition-opacity duration-200 sm:flex sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">

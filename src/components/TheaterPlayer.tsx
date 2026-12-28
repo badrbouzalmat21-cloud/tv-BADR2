@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Shield, ShieldCheck, SkipForward } from "lucide-react";
+import { RefreshCw, ShieldCheck, SkipForward } from "lucide-react";
 import {
   FLOW_PROVIDERS,
   FRAME_SERVERS,
@@ -93,6 +93,7 @@ export function TheaterPlayer({
 }: TheaterPlayerProps) {
   void activeSubLang;
   void onSubLangChange;
+  void onShieldModeCycle;
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -352,8 +353,6 @@ export function TheaterPlayer({
       : `frameXTV · ${activeFrameLabel}`
   );
 
-  const ShieldIcon = shieldMode === "strict" ? ShieldCheck : Shield;
-
   return (
     <div
       ref={overlayRef}
@@ -517,22 +516,18 @@ export function TheaterPlayer({
             Source 2 · frameXTV
           </button>
 
-          <button
-            type="button"
-            onClick={onShieldModeCycle}
-            title="Anti-pub toujours actif (Auto / Strict sur frameXTV)"
-            className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border border-emerald-500/60 bg-emerald-950/55 px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-300 transition-colors hover:border-emerald-400 sm:text-[0.76rem]"
+          <span
+            title="Anti-pub ON · Strict actif en permanence (1Flow reste sans sandbox pour garantir la lecture)"
+            className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-[7px] border border-emerald-500/60 bg-emerald-950/55 px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-300 sm:text-[0.76rem]"
           >
-            <ShieldIcon className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              Anti-pub ON{shieldMode === "strict" ? " · Strict" : ""}
-            </span>
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>Anti-pub ON · Strict</span>
             {blockedCount > 0 && (
               <span className="rounded bg-black/45 px-1.5 py-0.5 text-[0.66rem] tabular-nums text-emerald-200">
                 {blockedCount}
               </span>
             )}
-          </button>
+          </span>
 
           {activeProvider === "p2" && (
             <button
