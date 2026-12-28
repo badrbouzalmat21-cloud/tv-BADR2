@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Search, ShieldCheck, X } from "lucide-react";
+import { Search, ShieldCheck, X } from "lucide-react";
 import { BrandLogo } from "./components/BrandLogo";
 import { ContentRow } from "./components/ContentRow";
 import { DownloadSheet } from "./components/DownloadSheet";
@@ -365,12 +365,23 @@ export default function App() {
     <div className="min-h-screen bg-[#0b0b0e] text-[#f4f4f5]">
       {/* Top owner / credit bar */}
       <div className="border-b border-[#18181f] bg-[#07070a] text-[0.72rem] text-zinc-400">
-        <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5">
-          <span>
+        <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5 sm:grid sm:grid-cols-3">
+          <span className="sm:justify-self-start">
             <strong className="font-semibold text-white">© 2026 badr-tv</strong> · Tous
             droits réservés
           </span>
-          <div className="flex items-center gap-3">
+          <a
+            href="https://www.instagram.com/BouzalmatBadr/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white sm:justify-self-center"
+          >
+            Instagram :{" "}
+            <span className="font-semibold text-[#e50914] hover:underline">
+              @BouzalmatBadr
+            </span>
+          </a>
+          <div className="flex items-center sm:justify-self-end">
             <button
               type="button"
               onClick={cycleShieldMode}
@@ -383,29 +394,18 @@ export default function App() {
                 {blockedCount > 0 ? ` (${blockedCount})` : ""}
               </span>
             </button>
-            <a
-              href="https://www.instagram.com/BouzalmatBadr/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white"
-            >
-              Instagram :{" "}
-              <span className="font-semibold text-[#e50914] hover:underline">
-                @BouzalmatBadr
-              </span>
-            </a>
           </div>
         </div>
       </div>
 
       {/* Sticky Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0b0e]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-[58px] w-[min(1440px,96%)] items-center justify-between gap-3 sm:h-16">
-          <div className="flex min-w-0 items-center gap-4 sm:gap-7">
+        <div className="mx-auto flex h-[58px] w-[min(1440px,96%)] items-center justify-between gap-3 sm:h-16 xl:grid xl:grid-cols-[1fr_minmax(280px,420px)_1fr]">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-5 xl:justify-self-start">
             <BrandLogo onClick={() => navigate("all")} />
 
             <nav
-              className="no-scrollbar flex items-center gap-1 overflow-x-auto sm:gap-2"
+              className="no-scrollbar flex items-center gap-1 overflow-x-auto sm:gap-1.5"
               aria-label="Navigation principale"
             >
               {NAV_ITEMS.map((nav) => {
@@ -415,7 +415,7 @@ export default function App() {
                     key={nav.key}
                     type="button"
                     onClick={() => navigate(nav.key)}
-                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border-0 px-2.5 py-1 text-[0.8rem] font-semibold transition-colors sm:px-3 sm:text-[0.86rem] ${
+                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border-0 px-2.5 py-1 text-[0.8rem] font-semibold transition-colors sm:px-3 sm:text-[0.85rem] ${
                       active
                         ? "bg-[#e50914] text-white"
                         : "bg-transparent text-zinc-300 hover:bg-white/10 hover:text-white"
@@ -428,39 +428,49 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <a
-              href="/assets/aistudio/TV-BADR_mobile_1eeb704b.html"
-              download="TV-BADR.html"
-              title="Télécharger la version HTML autonome (TV-BADR.html)"
-              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#e50914]/60 bg-[#e50914]/15 px-2.5 text-[0.8rem] font-semibold text-white no-underline transition-colors hover:bg-[#e50914] sm:px-3"
-            >
-              <Download className="h-4 w-4 shrink-0" />
-              <span className="hidden sm:inline">Télécharger HTML</span>
-              <span className="sm:hidden">HTML</span>
-            </a>
+          {/* Centered Search Bar (Desktop) */}
+          <div className="relative hidden w-full max-w-[420px] flex-1 md:block xl:mx-auto xl:justify-self-center">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Rechercher un titre, réalisateur, année..."
+              aria-label="Rechercher dans le catalogue"
+              className="min-h-[38px] w-full rounded-lg border border-white/15 bg-[#16161c] pl-9 pr-8 text-[0.84rem] text-white placeholder-zinc-500 outline-none transition-colors focus:border-[#e50914]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Effacer la recherche"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer border-0 bg-transparent p-0.5 text-zinc-400 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
 
+          {/* Right zone: Mobile search toggle only (keeps desktop header cleanly balanced) */}
+          <div className="flex shrink-0 items-center md:justify-self-end">
             <button
               type="button"
               onClick={toggleSearch}
               aria-label={searchOpen ? "Fermer la recherche" : "Rechercher"}
-              className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#16161b] px-2.5 text-[0.8rem] font-medium text-zinc-200 transition-colors hover:border-white/35 sm:px-3"
+              className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#16161b] px-2.5 text-[0.8rem] font-medium text-zinc-200 transition-colors hover:border-white/35 md:hidden"
             >
               {searchOpen ? (
                 <X className="h-4 w-4" />
               ) : (
                 <Search className="h-4 w-4" />
               )}
-              <span className="hidden sm:inline">
-                {searchOpen ? "Fermer" : "Rechercher"}
-              </span>
             </button>
           </div>
         </div>
 
-        {/* Expandable Search Bar */}
+        {/* Expandable Search Bar (Mobile) */}
         {searchOpen && (
-          <div className="border-t border-white/[0.06] bg-[#0e0e12] py-2.5">
+          <div className="border-t border-white/[0.06] bg-[#0e0e12] py-2.5 md:hidden">
             <div className="mx-auto w-[min(1440px,96%)]">
               <input
                 ref={searchInputRef}
@@ -682,27 +692,17 @@ export default function App() {
             <BrandLogo compact />
             <span>· © 2026 badr-tv — Tous droits réservés</span>
           </span>
-          <div className="flex flex-wrap items-center gap-4">
-            <a
-              href="/assets/aistudio/TV-BADR_mobile_1eeb704b.html"
-              download="TV-BADR.html"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-white/15 bg-[#15151a] px-3 py-1.5 text-[0.76rem] font-semibold text-zinc-200 no-underline transition-colors hover:border-[#e50914] hover:text-white"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Télécharger TV-BADR.html
-            </a>
-            <a
-              href="https://www.instagram.com/BouzalmatBadr/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white"
-            >
-              Support Instagram :{" "}
-              <span className="font-semibold text-[#e50914] hover:underline">
-                @BouzalmatBadr
-              </span>
-            </a>
-          </div>
+          <a
+            href="https://www.instagram.com/BouzalmatBadr/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white"
+          >
+            Support Instagram :{" "}
+            <span className="font-semibold text-[#e50914] hover:underline">
+              @BouzalmatBadr
+            </span>
+          </a>
         </div>
       </footer>
 
