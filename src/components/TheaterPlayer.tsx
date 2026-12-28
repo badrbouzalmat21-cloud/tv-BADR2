@@ -181,6 +181,15 @@ export function TheaterPlayer({
         ? "Bouclier Auto"
         : "Bouclier Off";
 
+  const openSubLangCode =
+    activeSubLang === "fr" ? "fre" : activeSubLang === "en" ? "eng" : "ara";
+  const openSubLabel =
+    activeSubLang === "fr"
+      ? "FR Subs"
+      : activeSubLang === "en"
+        ? "EN Subs"
+        : "AR Subs";
+
   const ShieldIcon =
     shieldMode === "strict"
       ? ShieldCheck
@@ -194,12 +203,12 @@ export function TheaterPlayer({
       role="dialog"
       aria-modal="true"
       aria-label="Lecteur plein écran"
-      className={`theater-overlay fixed inset-0 z-[9999] flex h-[100dvh] w-screen flex-col overflow-hidden bg-black ${
+      className={`theater-overlay fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col overflow-hidden bg-black ${
         isFullscreen ? "is-fullscreen" : ""
       }`}
     >
       {/* Top bar */}
-      <div className="theater-top flex flex-wrap items-center justify-between gap-2 border-b border-[#1d1d24] bg-[#0a0a0d] px-3 py-2 sm:px-4">
+      <div className="theater-top flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#1d1d24] bg-[#0a0a0d] px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
@@ -264,13 +273,13 @@ export function TheaterPlayer({
           </button>
 
           <a
-            href={`https://www.opensubtitles.org/fr/search2/sublanguageid-ara/moviename-${encodeURIComponent(item.title)}`}
+            href={`https://www.opensubtitles.org/fr/search2/sublanguageid-${openSubLangCode}/moviename-${encodeURIComponent(item.title)}`}
             target="_blank"
             rel="noopener noreferrer"
-            title="Télécharger les sous-titres arabes (.srt)"
-            className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] text-white no-underline transition-colors hover:border-zinc-500"
+            title={`Rechercher les sous-titres sur OpenSubtitles (${openSubLabel})`}
+            className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-medium text-white no-underline transition-colors hover:border-[#e50914]"
           >
-            AR Subs
+            {openSubLabel}
           </a>
 
           <button
@@ -293,7 +302,7 @@ export function TheaterPlayer({
       </div>
 
       {/* Video iframe */}
-      <div className="relative flex-1 bg-black">
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
         {!frameLoaded && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-zinc-400">
             <div className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-[#e50914]" />
@@ -307,7 +316,7 @@ export function TheaterPlayer({
           src={playerUrl}
           title={item.title}
           onLoad={() => setFrameLoaded(true)}
-          className="relative z-10 block h-full w-full border-0 bg-black"
+          className="absolute inset-0 z-10 block h-full w-full border-0 bg-black"
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock"
           allowFullScreen
           referrerPolicy="no-referrer"
@@ -316,7 +325,7 @@ export function TheaterPlayer({
       </div>
 
       {/* Bottom controls */}
-      <div className="theater-bottom flex flex-col gap-2 border-t border-[#1d1d24] bg-[#0a0a0d] px-3 py-2 sm:px-4">
+      <div className="theater-bottom flex shrink-0 flex-col gap-2 border-t border-[#1d1d24] bg-[#0a0a0d] px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
         <div className="no-scrollbar flex flex-wrap items-center gap-1.5 overflow-x-auto">
           <span className="mr-1 text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-zinc-400">
             Lecteur
