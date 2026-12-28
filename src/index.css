@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0b0e;
+  --surface: #111114;
+  --surface-2: #18181d;
+  --line: #232329;
+  --text: #f4f4f5;
+  --muted: #a1a1aa;
+  --accent: #e50914;
+  --accent-hover: #c90812;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    overscroll-behavior-y: contain;
+  }
+
+  body {
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.rank-num {
+  color: #0b0b0f;
+  -webkit-text-stroke: 2.2px rgba(244, 244, 245, 0.78);
+  text-shadow: 0 8px 22px rgba(0, 0, 0, 0.85);
+}
+
+@media (min-width: 769px) {
+  .catalog-card {
+    content-visibility: auto;
+    contain-intrinsic-size: 260px 146px;
+  }
+}
+
+.theater-overlay.is-fullscreen .theater-top,
+.theater-overlay.is-fullscreen .theater-bottom,
+.theater-overlay:fullscreen .theater-top,
+.theater-overlay:fullscreen .theater-bottom,
+.theater-overlay:-webkit-full-screen .theater-top,
+.theater-overlay:-webkit-full-screen .theater-bottom {
+  display: none !important;
+}

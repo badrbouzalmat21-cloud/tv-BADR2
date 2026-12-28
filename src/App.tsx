@@ -1,0 +1,739 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Download, Search, ShieldCheck, X } from "lucide-react";
+import { BrandLogo } from "./components/BrandLogo";
+import { ContentRow } from "./components/ContentRow";
+import { DownloadSheet } from "./components/DownloadSheet";
+import { HeroCarousel } from "./components/HeroCarousel";
+import { LandscapeCard } from "./components/LandscapeCard";
+import { TheaterPlayer } from "./components/TheaterPlayer";
+import {
+  CATALOG,
+  FLOW_PROVIDERS,
+  FLOW_SERVER_KEY,
+  GENRES,
+  HERO_KEYS,
+  SUB_LANG_KEY,
+  TOP_KEYS,
+  WATCHLIST_KEY,
+  type CatalogItem,
+} from "./data/catalog";
+import {
+  installPopupGuard,
+  SHIELD_MODE_KEY,
+  useBlockedCount,
+  type ShieldMode,
+} from "./utils/adShield";
+import {
+  getSavedArray,
+  getSavedString,
+  itemMatchesQuery,
+  setSavedArray,
+  setSavedString,
+} from "./utils/stream";
+
+type NavKey = "all" | "movie" | "tv" | "saved";
+
+const NAV_ITEMS: { key: NavKey; label: string }[] = [
+  { key: "all", label: "Accueil" },
+  { key: "movie", label: "Films" },
+  { key: "tv", label: "Séries" },
+  { key: "saved", label: "Ma liste" },
+];
+
+const GENRE_ROW_LABELS: Record<string, string> = {
+  Action: "Action & Aventure",
+  "Sci-Fi": "Sci-Fi & Futur",
+  Thriller: "Thriller & Suspense",
+  Crime: "Crime & Mafia",
+  Drame: "Drame & Émotion",
+  Animation: "Animation",
+};
+
+const ROW_GENRE_ORDER = ["Action", "Sci-Fi", "Thriller", "Crime", "Drame", "Animation"];
+
+function rank2027Score(item: CatalogItem, isTop10: boolean, isHero: boolean): number {
+  const rating = parseFloat(item.rating) || 0;
+  const yearBonus =
+    item.year >= 2024
+      ? 6.0
+      : item.year >= 2022
+        ? 4.6
+        : item.year >= 2019
+          ? 3.0
+          : item.year >= 2014
+            ? 1.8
+            : item.year >= 2008
+              ? 1.0
+              : 0;
+  return yearBonus + rating * 1.15 + (isTop10 ? 1.8 : 0) + (isHero ? 2.4 : 0);
+}
+
+const SHIELD_CYCLE: ShieldMode[] = ["auto", "strict", "off"];
+
+export default function App() {
+  const [activeNav, setActiveNav] = useState<NavKey>("all");
+  const [navStack, setNavStack] = useState<NavKey[]>([]);
+  const [activeGenre, setActiveGenre] = useState<string>("Tout");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+
+  const [watchlist, setWatchlist] = useState<string[]>(() =>
+    getSavedArray(WATCHLIST_KEY)
+  );
+  const [activeSubLang, setActiveSubLang] = useState<string>(() => {
+    const saved = getSavedString(SUB_LANG_KEY, "ar");
+    return ["ar", "fr", "en", "off"].includes(saved) ? saved : "ar";
+  });
+  const [activeFlowServer, setActiveFlowServer] = useState<string>(() => {
+    const saved = getSavedString(FLOW_SERVER_KEY, "MAIN_1");
+    return FLOW_PROVIDERS.some((p) => p.id === saved)
+      ? saved
+      : FLOW_PROVIDERS[0]?.id ?? "MAIN_1";
+  });
+  const [shieldMode, setShieldMode] = useState<ShieldMode>(() => {
+    const saved = getSavedString(SHIELD_MODE_KEY, "auto");
+    return saved === "strict" || saved === "off" ? saved : "auto";
+  });
+
+  const [activeProvider, setActiveProvider] = useState<"p1" | "p2">("p2");
+  const [activeServer, setActiveServer] = useState<string>("");
+
+  const [playingItem, setPlayingItem] = useState<CatalogItem | null>(null);
+  const [playSeason, setPlaySeason] = useState<number>(1);
+  const [playEpisode, setPlayEpisode] = useState<number>(1);
+
+  const [downloadState, setDownloadState] = useState<{
+    item: CatalogItem;
+    season: number;
+    episode: number;
+  } | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const blockedCount = useBlockedCount();
+
+  // Global parent window.open anti-popup shield
+  useEffect(() => {
+    return installPopupGuard();
+  }, []);
+
+  const byKey = useMemo(() => {
+    const map = new Map<string, CatalogItem>();
+    for (const it of CATALOG) {
+      map.set(`${it.type}:${it.id}`, it);
+    }
+    return map;
+  }, []);
+
+  const top10Set = useMemo(() => new Set(TOP_KEYS), []);
+  const heroSet = useMemo(() => new Set(HERO_KEYS), []);
+
+  const top10RankMap = useMemo(() => {
+    const map = new Map<string, number>();
+    TOP_KEYS.forEach((k, i) => map.set(k, i + 1));
+    return map;
+  }, []);
+
+  const heroSlides = useMemo(
+    () =>
+      HERO_KEYS.map((k) => byKey.get(k)).filter((v): v is CatalogItem => Boolean(v)),
+    [byKey]
+  );
+
+  const top10Items = useMemo(
+    () =>
+      TOP_KEYS.map((k) => byKey.get(k)).filter((v): v is CatalogItem => Boolean(v)),
+    [byKey]
+  );
+
+  const savedItems = useMemo(
+    () => CATALOG.filter((item) => watchlist.includes(item.id)),
+    [watchlist]
+  );
+
+  // Scoped catalog for rows / grids
+  const scopedItems = useMemo(() => {
+    return CATALOG.filter((item) => {
+      if (activeNav === "movie" && item.type !== "movie") return false;
+      if (activeNav === "tv" && item.type !== "tv") return false;
+      if (activeNav === "saved" && !watchlist.includes(item.id)) return false;
+      return true;
+    });
+  }, [activeNav, watchlist]);
+
+  // 2027 flagship trending mix (newest + highest rated across active scope)
+  const trending2027Items = useMemo(() => {
+    return [...scopedItems]
+      .sort((a, b) => {
+        const aKey = `${a.type}:${a.id}`;
+        const bKey = `${b.type}:${b.id}`;
+        const diff =
+          rank2027Score(b, top10Set.has(bKey), heroSet.has(bKey)) -
+          rank2027Score(a, top10Set.has(aKey), heroSet.has(aKey));
+        return diff !== 0 ? diff : b.year - a.year;
+      })
+      .slice(0, 20);
+  }, [scopedItems, top10Set, heroSet]);
+
+  // Strictly newest releases first, breaking ties by IMDb rating
+  const newestItems = useMemo(() => {
+    return [...scopedItems]
+      .sort((a, b) => {
+        if (b.year !== a.year) return b.year - a.year;
+        return parseFloat(b.rating) - parseFloat(a.rating);
+      })
+      .slice(0, 20);
+  }, [scopedItems]);
+
+  // Sort each genre row using 2027 flagship curation score
+  const genreRows = useMemo(() => {
+    return ROW_GENRE_ORDER.map((genre) => {
+      const list = scopedItems
+        .filter((it) => it.genre === genre)
+        .sort((a, b) => {
+          const aKey = `${a.type}:${a.id}`;
+          const bKey = `${b.type}:${b.id}`;
+          const diff =
+            rank2027Score(b, top10Set.has(bKey), heroSet.has(bKey)) -
+            rank2027Score(a, top10Set.has(aKey), heroSet.has(aKey));
+          return diff !== 0 ? diff : b.year - a.year;
+        });
+      const suffix =
+        activeNav === "movie" ? " · Films" : activeNav === "tv" ? " · Séries" : "";
+      return {
+        genre,
+        title: `${GENRE_ROW_LABELS[genre] ?? genre}${suffix}`,
+        items: list,
+      };
+    }).filter((row) => row.items.length > 0);
+  }, [scopedItems, activeNav, top10Set, heroSet]);
+
+  const seriesRowItems = useMemo(() => {
+    if (activeNav !== "all") return [];
+    return CATALOG.filter((it) => it.type === "tv").sort((a, b) => {
+      const aKey = `${a.type}:${a.id}`;
+      const bKey = `${b.type}:${b.id}`;
+      const diff =
+        rank2027Score(b, top10Set.has(bKey), heroSet.has(bKey)) -
+        rank2027Score(a, top10Set.has(aKey), heroSet.has(aKey));
+      return diff !== 0 ? diff : b.year - a.year;
+    });
+  }, [activeNav, top10Set, heroSet]);
+
+  const filteredGridItems = useMemo(() => {
+    return scopedItems
+      .filter((item) => {
+        if (activeGenre !== "Tout" && item.genre !== activeGenre) return false;
+        if (!itemMatchesQuery(item, searchQuery)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const aKey = `${a.type}:${a.id}`;
+        const bKey = `${b.type}:${b.id}`;
+        const diff =
+          rank2027Score(b, top10Set.has(bKey), heroSet.has(bKey)) -
+          rank2027Score(a, top10Set.has(aKey), heroSet.has(aKey));
+        return diff !== 0 ? diff : b.year - a.year;
+      });
+  }, [scopedItems, activeGenre, searchQuery, top10Set, heroSet]);
+
+  const isSearching = Boolean(searchQuery.trim());
+  const showStackedRows =
+    !isSearching && activeGenre === "Tout" && activeNav !== "saved";
+  const showHero = activeNav === "all" && !isSearching && activeGenre === "Tout";
+  const showBackButton =
+    activeNav !== "all" || activeGenre !== "Tout" || isSearching;
+
+  // Persist user preferences
+  useEffect(() => {
+    setSavedArray(WATCHLIST_KEY, watchlist);
+  }, [watchlist]);
+
+  useEffect(() => {
+    setSavedString(SUB_LANG_KEY, activeSubLang);
+  }, [activeSubLang]);
+
+  useEffect(() => {
+    setSavedString(FLOW_SERVER_KEY, activeFlowServer);
+  }, [activeFlowServer]);
+
+  useEffect(() => {
+    setSavedString(SHIELD_MODE_KEY, shieldMode);
+  }, [shieldMode]);
+
+  // Body scroll lock while overlay is open
+  useEffect(() => {
+    const locked = Boolean(playingItem || downloadState);
+    document.body.style.overflow = locked ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [playingItem, downloadState]);
+
+  // Escape key closes DownloadSheet first, then TheaterPlayer, then search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (downloadState) {
+        setDownloadState(null);
+      } else if (playingItem) {
+        setPlayingItem(null);
+      } else if (searchOpen) {
+        setSearchOpen(false);
+        setSearchQuery("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [downloadState, playingItem, searchOpen]);
+
+  const navigate = useCallback(
+    (next: NavKey) => {
+      if (next === activeNav) {
+        setActiveGenre("Tout");
+        setSearchQuery("");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      setNavStack((prev) => [...prev, activeNav]);
+      setActiveNav(next);
+      setActiveGenre("Tout");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [activeNav]
+  );
+
+  const handleBack = useCallback(() => {
+    if (isSearching) {
+      setSearchQuery("");
+      setSearchOpen(false);
+      return;
+    }
+    if (activeGenre !== "Tout") {
+      setActiveGenre("Tout");
+      return;
+    }
+    if (navStack.length > 0) {
+      const prev = navStack[navStack.length - 1];
+      setNavStack((s) => s.slice(0, -1));
+      setActiveNav(prev);
+      setActiveGenre("Tout");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    setActiveNav("all");
+    setActiveGenre("Tout");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [isSearching, activeGenre, navStack]);
+
+  const handleToggleSave = useCallback((id: string) => {
+    setWatchlist((prev) =>
+      prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id]
+    );
+  }, []);
+
+  const handlePlay = useCallback((item: CatalogItem) => {
+    setPlaySeason(1);
+    setPlayEpisode(1);
+    setPlayingItem(item);
+  }, []);
+
+  const handleOpenDownload = useCallback(
+    (item: CatalogItem, season = 1, episode = 1) => {
+      setDownloadState({ item, season, episode });
+    },
+    []
+  );
+
+  const cycleShieldMode = useCallback(() => {
+    setShieldMode((prev) => {
+      const idx = SHIELD_CYCLE.indexOf(prev);
+      return SHIELD_CYCLE[(idx + 1) % SHIELD_CYCLE.length];
+    });
+  }, []);
+
+  const toggleSearch = () => {
+    if (searchOpen) {
+      setSearchOpen(false);
+      setSearchQuery("");
+    } else {
+      setSearchOpen(true);
+      window.setTimeout(() => searchInputRef.current?.focus(), 60);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0b0b0e] text-[#f4f4f5]">
+      {/* Top owner / credit bar */}
+      <div className="border-b border-[#18181f] bg-[#07070a] text-[0.72rem] text-zinc-400">
+        <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5">
+          <span>
+            <strong className="font-semibold text-white">© 2026 badr-tv</strong> · Tous
+            droits réservés
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={cycleShieldMode}
+              title="Mode bouclier anti-pub"
+              className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[0.72rem] font-medium text-emerald-400 transition-opacity hover:opacity-80"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>
+                Anti-pub {shieldMode === "strict" ? "Strict" : shieldMode === "auto" ? "Auto" : "Off"}
+                {blockedCount > 0 ? ` (${blockedCount})` : ""}
+              </span>
+            </button>
+            <a
+              href="https://www.instagram.com/BouzalmatBadr/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white"
+            >
+              Instagram :{" "}
+              <span className="font-semibold text-[#e50914] hover:underline">
+                @BouzalmatBadr
+              </span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* Sticky Header */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0b0e]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-[58px] w-[min(1440px,96%)] items-center justify-between gap-3 sm:h-16">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-7">
+            <BrandLogo onClick={() => navigate("all")} />
+
+            <nav
+              className="no-scrollbar flex items-center gap-1 overflow-x-auto sm:gap-2"
+              aria-label="Navigation principale"
+            >
+              {NAV_ITEMS.map((nav) => {
+                const active = activeNav === nav.key;
+                return (
+                  <button
+                    key={nav.key}
+                    type="button"
+                    onClick={() => navigate(nav.key)}
+                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border-0 px-2.5 py-1 text-[0.8rem] font-semibold transition-colors sm:px-3 sm:text-[0.86rem] ${
+                      active
+                        ? "bg-[#e50914] text-white"
+                        : "bg-transparent text-zinc-300 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    {nav.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <a
+              href="/assets/aistudio/TV-BADR_mobile_1eeb704b.html"
+              download="TV-BADR.html"
+              title="Télécharger la version HTML autonome (TV-BADR.html)"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border border-[#e50914]/60 bg-[#e50914]/15 px-2.5 text-[0.8rem] font-semibold text-white no-underline transition-colors hover:bg-[#e50914] sm:px-3"
+            >
+              <Download className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Télécharger HTML</span>
+              <span className="sm:hidden">HTML</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={toggleSearch}
+              aria-label={searchOpen ? "Fermer la recherche" : "Rechercher"}
+              className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#16161b] px-2.5 text-[0.8rem] font-medium text-zinc-200 transition-colors hover:border-white/35 sm:px-3"
+            >
+              {searchOpen ? (
+                <X className="h-4 w-4" />
+              ) : (
+                <Search className="h-4 w-4" />
+              )}
+              <span className="hidden sm:inline">
+                {searchOpen ? "Fermer" : "Rechercher"}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Expandable Search Bar */}
+        {searchOpen && (
+          <div className="border-t border-white/[0.06] bg-[#0e0e12] py-2.5">
+            <div className="mx-auto w-[min(1440px,96%)]">
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher un titre, réalisateur, année, genre..."
+                aria-label="Rechercher dans le catalogue"
+                className="min-h-[40px] w-full rounded-lg border border-white/15 bg-[#16161c] px-3.5 text-[0.88rem] text-white placeholder-zinc-500 outline-none transition-colors focus:border-[#e50914]"
+              />
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="pb-14">
+        {/* Hero Banner on Home */}
+        {showHero && (
+          <HeroCarousel
+            slides={heroSlides}
+            watchlist={watchlist}
+            paused={Boolean(playingItem || downloadState)}
+            onPlay={handlePlay}
+            onDownload={(it) => handleOpenDownload(it)}
+            onToggleSave={handleToggleSave}
+          />
+        )}
+
+        {/* Genre filter bar matching clean dark aesthetic */}
+        <div className="mx-auto w-[min(1440px,96%)] pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
+              {showBackButton && (
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="mr-1 min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-white/15 bg-[#17171d] px-2.5 text-[0.78rem] font-semibold text-white transition-colors hover:border-white/35"
+                >
+                  ← Retour
+                </button>
+              )}
+              {GENRES.map((genre) => {
+                const active = activeGenre === genre;
+                return (
+                  <button
+                    key={genre}
+                    type="button"
+                    onClick={() => setActiveGenre(genre)}
+                    className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border px-3 text-[0.78rem] font-semibold transition-colors ${
+                      active
+                        ? "border-[#e50914] bg-[#e50914] text-white"
+                        : "border-white/10 bg-[#15151a] text-zinc-300 hover:border-white/30 hover:text-white"
+                    }`}
+                  >
+                    {genre}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Stacked Netflix-style widescreen rows (matching user screenshots) */}
+        {showStackedRows ? (
+          <div>
+            {activeNav === "all" && savedItems.length > 0 && (
+              <ContentRow
+                title="Ma liste"
+                items={savedItems}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                onPlay={handlePlay}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
+                onSeeAll={() => navigate("saved")}
+              />
+            )}
+
+            <ContentRow
+              title={
+                activeNav === "movie"
+                  ? "Tendances Films 2027"
+                  : activeNav === "tv"
+                    ? "Tendances Séries 2027"
+                    : "Tendances 2027"
+              }
+              items={trending2027Items}
+              watchlist={watchlist}
+              top10Keys={top10Set}
+              rankMap={top10RankMap}
+              onPlay={handlePlay}
+              onToggleSave={handleToggleSave}
+              onDownload={(it) => handleOpenDownload(it)}
+            />
+
+            <ContentRow
+              title={
+                activeNav === "movie"
+                  ? "Nouveautés Films"
+                  : activeNav === "tv"
+                    ? "Nouveautés Séries"
+                    : "Nouveautés & Récents"
+              }
+              items={newestItems}
+              watchlist={watchlist}
+              top10Keys={top10Set}
+              rankMap={top10RankMap}
+              onPlay={handlePlay}
+              onToggleSave={handleToggleSave}
+              onDownload={(it) => handleOpenDownload(it)}
+            />
+
+            {activeNav === "all" && (
+              <ContentRow
+                title="Top 10 Films"
+                items={top10Items}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                rankMap={top10RankMap}
+                onPlay={handlePlay}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
+              />
+            )}
+
+            {genreRows.map((row) => (
+              <ContentRow
+                key={row.genre}
+                title={row.title}
+                items={row.items}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                rankMap={top10RankMap}
+                onPlay={handlePlay}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
+                onSeeAll={() => setActiveGenre(row.genre)}
+              />
+            ))}
+
+            {activeNav === "all" && seriesRowItems.length > 0 && (
+              <ContentRow
+                title="Séries & Animes"
+                items={seriesRowItems}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                onPlay={handlePlay}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
+                onSeeAll={() => navigate("tv")}
+              />
+            )}
+          </div>
+        ) : (
+          /* Filtered widescreen 16:9 grid (Search, Genre filter, or Ma liste) */
+          <section className="mx-auto w-[min(1440px,96%)] pt-5">
+            <div className="mb-4 flex items-baseline justify-between gap-2">
+              <h2 className="m-0 text-[1.25rem] font-extrabold tracking-[-0.02em] text-white sm:text-[1.45rem]">
+                {isSearching
+                  ? `Résultats pour « ${searchQuery.trim()} »`
+                  : activeNav === "saved"
+                    ? "Ma liste"
+                    : GENRE_ROW_LABELS[activeGenre] ?? activeGenre}
+              </h2>
+              <span className="text-[0.8rem] text-zinc-400">
+                {filteredGridItems.length}{" "}
+                {filteredGridItems.length > 1 ? "titres" : "titre"}
+              </span>
+            </div>
+
+            {filteredGridItems.length === 0 ? (
+              <p className="py-12 text-center text-[0.9rem] text-zinc-400">
+                {activeNav === "saved"
+                  ? "Votre liste est vide. Cliquez sur + sur un titre pour l'ajouter."
+                  : "Aucun titre trouvé."}
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {filteredGridItems.map((item) => {
+                  const key = `${item.type}:${item.id}`;
+                  const rankNumber = top10RankMap.get(key);
+                  const isTop10 =
+                    Boolean(rankNumber) ||
+                    top10Set.has(key) ||
+                    parseFloat(item.rating) >= 8.6;
+                  const isRecent = item.year >= 2022;
+                  return (
+                    <LandscapeCard
+                      key={key}
+                      item={item}
+                      isTop10={isTop10}
+                      isRecent={isRecent}
+                      isSaved={watchlist.includes(item.id)}
+                      rankNumber={rankNumber}
+                      onPlay={handlePlay}
+                      onToggleSave={handleToggleSave}
+                      onDownload={(it) => handleOpenDownload(it)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-white/[0.06] bg-[#07070a] py-7 text-[0.78rem] text-zinc-400">
+        <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-between gap-4">
+          <span className="inline-flex flex-wrap items-center gap-2.5">
+            <img
+              src="/icon-64.png"
+              alt="TV-BADR"
+              width={30}
+              height={30}
+              decoding="async"
+              className="h-[30px] w-[30px] shrink-0 rounded-[7px] border border-[#24242c]"
+            />
+            <BrandLogo compact />
+            <span>· © 2026 badr-tv — Tous droits réservés</span>
+          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="/assets/aistudio/TV-BADR_mobile_1eeb704b.html"
+              download="TV-BADR.html"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-white/15 bg-[#15151a] px-3 py-1.5 text-[0.76rem] font-semibold text-zinc-200 no-underline transition-colors hover:border-[#e50914] hover:text-white"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Télécharger TV-BADR.html
+            </a>
+            <a
+              href="https://www.instagram.com/BouzalmatBadr/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white"
+            >
+              Support Instagram :{" "}
+              <span className="font-semibold text-[#e50914] hover:underline">
+                @BouzalmatBadr
+              </span>
+            </a>
+          </div>
+        </div>
+      </footer>
+
+      {/* Full-Screen Theater Overlay */}
+      <TheaterPlayer
+        item={playingItem}
+        season={playSeason}
+        episode={playEpisode}
+        activeProvider={activeProvider}
+        activeServer={activeServer}
+        activeFlowServer={activeFlowServer}
+        activeSubLang={activeSubLang}
+        shieldMode={shieldMode}
+        onSeasonChange={setPlaySeason}
+        onEpisodeChange={setPlayEpisode}
+        onProviderChange={setActiveProvider}
+        onServerChange={setActiveServer}
+        onFlowServerChange={setActiveFlowServer}
+        onSubLangChange={setActiveSubLang}
+        onShieldModeCycle={cycleShieldMode}
+        onOpenDownload={handleOpenDownload}
+        onClose={() => setPlayingItem(null)}
+      />
+
+      {/* Download Sheet (Direct 1Flow / Magnet) */}
+      <DownloadSheet
+        item={downloadState?.item ?? null}
+        initialSeason={downloadState?.season ?? 1}
+        initialEpisode={downloadState?.episode ?? 1}
+        onClose={() => setDownloadState(null)}
+      />
+    </div>
+  );
+}

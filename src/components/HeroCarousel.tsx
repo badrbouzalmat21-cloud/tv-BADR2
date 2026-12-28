@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState } from "react";
+import type { CatalogItem } from "../data/catalog";
+
+interface HeroCarouselProps {
+  slides: CatalogItem[];
+  watchlist: string[];
+  paused: boolean;
+  onPlay: (item: CatalogItem) => void;
+  onDownload: (item: CatalogItem) => void;
+  onToggleSave: (id: string) => void;
+}
+
+export function HeroCarousel({
+  slides,
+  watchlist,
+  paused,
+  onPlay,
+  onDownload,
+  onToggleSave,
+}: HeroCarouselProps) {
+  const [heroIdx, setHeroIdx] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const touchStartX = useRef<number | null>(null);
+
+  const count = slides.length;
+  const activeIdx = count ? heroIdx % count : 0;
+  const item = slides[activeIdx];
+
+  useEffect(() => {
+    if (paused || hovered || count <= 1) return;
+    const timer = window.setInterval(() => {
+      setHeroIdx((prev) => (prev + 1) % count);
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [paused, hovered, count]);
+
+  if (!item) return null;
+
+  const isSaved = watchlist.includes(item.id);
+  const go = (delta: number) => {
+    setHeroIdx((prev) => (prev + delta + count) % count);
+  };
+
+  return (
+    <section
+      className="relative flex min-h-[410px] w-full flex-col justify-end overflow-hidden border-b border-[#19191f] bg-[#070709] sm:min-h-[460px] lg:min-h-[500px]"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null) return;
+        const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+        const delta = endX - touchStartX.current;
+        touchStartX.current = null;
+        if (Math.abs(delta) > 40) {
+          go(delta < 0 ? 1 : -1);
+        }
+      }}
+    >
+      {/* Background slides */}
+      <div className="pointer-events-none absolute inset-0">
+        {slides.map((slide, i) => {
+          const active = i === activeIdx;
+          const imgBroken = Boolean(brokenImages[slide.id]);
+          return (
+            <div
+              key={`${slide.type}:${slide.id}`}
+              className={`absolute inset-0 transition-opacity duration-700 ease-out ${
+                active ? "opacity-100" : "opacity-0"
+              }`}
+              style={{
+                background: `radial-gradient(ellipse 80% 80% at 72% 35%, ${slide.from} 0%, ${slide.via} 48%, #050505 100%)`,
+              }}
+            >
+              {slide.posterUrl && !imgBroken && (
+                <img
+                  src={slide.posterUrl}
+                  alt=""
+                  loading={i === 0 ? "eager" : "lazy"}
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setBrokenImages((prev) => ({ ...prev, [slide.id]: true }))
+                  }
+                  className="h-full w-full object-cover object-center opacity-55 sm:object-[center_20%]"
+                />
+              )}
+            </div>
+          );
+        })}
+        {/* Scrims for strong foreground readability */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(5,5,5,0.94) 0%, rgba(5,5,5,0.72) 48%, rgba(5,5,5,0.22) 100%)",
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(5,5,5,0.38) 0%, rgba(5,5,5,0.08) 40%, #050505 100%)",
+          }}
+        />
+      </div>
+
+      {/* Prev / Next arrows on tablet+ */}
+      {count > 1 && (
+        <>
+          <button
+            type="button"
+            onClick={() => go(-1)}
+            aria-label="Slide précédent"
+            className="absolute left-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/45 text-xl text-white transition-colors hover:bg-black/75 sm:flex"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            onClick={() => go(1)}
+            aria-label="Slide suivant"
+            className="absolute right-3 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/45 text-xl text-white transition-colors hover:bg-black/75 sm:flex"
+          >
+            ›
+          </button>
+        </>
+      )}
+
+      {/* Content */}
+      <div className="relative z-10 mx-auto w-[min(1360px,94%)] pb-7 pt-24 sm:pb-10">
+        <div className="max-w-[640px]">
+          <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.74rem] tabular-nums text-zinc-200">
+            <span className="font-bold uppercase tracking-[0.06em] text-[#e50914]">
+              À la une · {activeIdx + 1}/{count}
+            </span>
+            <span>·</span>
+            <span>{item.type === "tv" ? "Série" : "Film"}</span>
+            <span>·</span>
+            <span>{item.year}</span>
+            <span>·</span>
+            <span>{item.genre}</span>
+            <span>·</span>
+            <span className="font-semibold text-amber-400">★ {item.rating}</span>
+            {item.runtime && (
+              <>
+                <span>·</span>
+                <span className="text-zinc-300">{item.runtime}</span>
+              </>
+            )}
+          </div>
+
+          <h1 className="m-0 text-[clamp(1.85rem,5vw,3.3rem)] font-black leading-[1.04] tracking-[-0.03em] text-white">
+            {item.title}
+          </h1>
+
+          {item.synopsis && (
+            <p className="mt-3 line-clamp-3 max-w-[54ch] text-[0.9rem] leading-relaxed text-zinc-300 sm:text-[0.96rem]">
+              {item.synopsis}
+            </p>
+          )}
+
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onPlay(item)}
+              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.9rem] font-bold text-white shadow-lg shadow-black/40 transition-colors hover:bg-[#c90812]"
+            >
+              <span>▶</span>
+              <span>Regarder</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDownload(item)}
+              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-white/25 bg-[#17171d]/90 px-4 py-2 text-[0.86rem] font-semibold text-white transition-colors hover:border-white/50"
+            >
+              <span>⬇</span>
+              <span>Télécharger</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleSave(item.id)}
+              className={`inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg border px-4 py-2 text-[0.86rem] font-semibold transition-colors ${
+                isSaved
+                  ? "border-[#e50914]/70 bg-[#e50914]/20 text-white"
+                  : "border-white/20 bg-black/55 text-zinc-100 hover:border-white/45"
+              }`}
+            >
+              {isSaved ? "✓ Dans ma liste" : "+ Ma liste"}
+            </button>
+          </div>
+
+          {/* Dots */}
+          {count > 1 && (
+            <div className="mt-6 flex items-center gap-2" role="tablist" aria-label="Diaporama">
+              {slides.map((s, i) => {
+                const active = i === activeIdx;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={`Aller à ${s.title}`}
+                    onClick={() => setHeroIdx(i)}
+                    className={`h-1.5 cursor-pointer rounded-full border-0 p-0 transition-all duration-300 ${
+                      active ? "w-7 bg-[#e50914]" : "w-2.5 bg-white/35 hover:bg-white/60"
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
