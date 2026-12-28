@@ -132,8 +132,20 @@ export function installPopupGuard(): () => void {
     return null;
   };
 
+  const onClickCapture = (ev: MouseEvent) => {
+    const target = ev.target as Element | null;
+    const anchor = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+    if (!anchor) return;
+    if (isKnownAdHost(anchor.href)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      emitBlocked();
+    }
+  };
+
   try {
     window.open = wrappedOpen;
+    document.addEventListener("click", onClickCapture, true);
     guardInstalled = true;
   } catch {
     // ignore read-only window.open environments
@@ -143,6 +155,7 @@ export function installPopupGuard(): () => void {
     try {
       if (guardInstalled) {
         window.open = originalOpen;
+        document.removeEventListener("click", onClickCapture, true);
         guardInstalled = false;
       }
     } catch {

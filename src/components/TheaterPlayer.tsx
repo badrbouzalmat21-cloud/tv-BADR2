@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Shield, ShieldAlert, ShieldCheck, SkipForward } from "lucide-react";
 import {
   FLOW_PROVIDERS,
@@ -33,28 +33,6 @@ interface TheaterPlayerProps {
   onClose: () => void;
 }
 
-type FullscreenDocument = Document & {
-  webkitFullscreenElement?: Element | null;
-  msFullscreenElement?: Element | null;
-  webkitExitFullscreen?: () => Promise<void> | void;
-  msExitFullscreen?: () => Promise<void> | void;
-};
-
-type FullscreenElement = HTMLDivElement & {
-  webkitRequestFullscreen?: () => Promise<void> | void;
-  msRequestFullscreen?: () => Promise<void> | void;
-};
-
-function getFsElement(): Element | null {
-  const doc = document as FullscreenDocument;
-  return (
-    document.fullscreenElement ||
-    doc.webkitFullscreenElement ||
-    doc.msFullscreenElement ||
-    null
-  );
-}
-
 export function TheaterPlayer({
   item,
   season,
@@ -74,8 +52,9 @@ export function TheaterPlayer({
   onOpenDownload,
   onClose,
 }: TheaterPlayerProps) {
-  const overlayRef = useRef<HTMLDivElement | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  void activeSubLang;
+  void onSubLangChange;
+
   const [frameLoaded, setFrameLoaded] = useState(false);
   const blockedCount = useBlockedCount();
 
@@ -83,6 +62,7 @@ export function TheaterPlayer({
   const maxEp = item?.type === "tv" ? counts[season - 1] || 1 : 1;
 
   const isTv = item?.type === "tv";
+  // Always request Arabic subtitles automatically where supported
   const playerUrl = item
     ? buildPlayerUrl(
         item.id,
@@ -90,72 +70,25 @@ export function TheaterPlayer({
         isTv ? episode : "",
         activeProvider,
         activeServer,
-        activeSubLang,
+        "ar",
         activeFlowServer
       )
     : "";
 
   const useSandbox = shouldSandboxIframe(shieldMode, activeProvider);
-  // Key strictly by resolved URL & sandbox state so toggling subtitles on 1Flow does NOT reload/trigger ads
   const iframeKey = `${playerUrl}|${useSandbox ? "sb" : "nosb"}`;
 
   useEffect(() => {
     setFrameLoaded(false);
   }, [iframeKey]);
 
-  useEffect(() => {
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(getFsElement()));
-    };
-    document.addEventListener("fullscreenchange", onFsChange);
-    document.addEventListener("webkitfullscreenchange", onFsChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", onFsChange);
-      document.removeEventListener("webkitfullscreenchange", onFsChange);
-    };
-  }, []);
-
   if (!item) return null;
 
-  const exitFs = () => {
-    const doc = document as FullscreenDocument;
-    if (!getFsElement()) return;
-    try {
-      const p =
-        document.exitFullscreen?.() ??
-        doc.webkitExitFullscreen?.() ??
-        doc.msExitFullscreen?.();
-      if (p && typeof p.catch === "function") p.catch(() => {});
-    } catch {
-      // ignore
-    }
-  };
-
-  const toggleFullscreen = () => {
-    if (getFsElement()) {
-      exitFs();
-      return;
-    }
-    const el = overlayRef.current as FullscreenElement | null;
-    if (!el) return;
-    try {
-      const p =
-        el.requestFullscreen?.() ??
-        el.webkitRequestFullscreen?.() ??
-        el.msRequestFullscreen?.();
-      if (p && typeof p.catch === "function") p.catch(() => {});
-    } catch {
-      // ignore
-    }
-  };
-
   const handleClose = () => {
-    exitFs();
     onClose();
   };
 
   const handleDownloadClick = () => {
-    exitFs();
     onOpenDownload(item, season, episode);
   };
 
@@ -181,15 +114,6 @@ export function TheaterPlayer({
         ? "Bouclier Auto"
         : "Bouclier Off";
 
-  const openSubLangCode =
-    activeSubLang === "fr" ? "fre" : activeSubLang === "en" ? "eng" : "ara";
-  const openSubLabel =
-    activeSubLang === "fr"
-      ? "FR Subs"
-      : activeSubLang === "en"
-        ? "EN Subs"
-        : "AR Subs";
-
   const ShieldIcon =
     shieldMode === "strict"
       ? ShieldCheck
@@ -199,15 +123,12 @@ export function TheaterPlayer({
 
   return (
     <div
-      ref={overlayRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Lecteur plein écran"
-      className={`theater-overlay fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col overflow-hidden bg-black ${
-        isFullscreen ? "is-fullscreen" : ""
-      }`}
+      aria-label="Lecteur vidéo"
+      className="theater-overlay fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col overflow-hidden bg-black"
     >
-      {/* Top bar */}
+      {/* Top bar — clean & minimal (no AR Subs or Plein écran buttons) */}
       <div className="theater-top flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#1d1d24] bg-[#0a0a0d] px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
@@ -218,10 +139,10 @@ export function TheaterPlayer({
             ← Retour
           </button>
           <div className="min-w-0">
-            <div className="truncate text-[0.94rem] font-bold text-white sm:text-[1rem]">
+            <div className="font-display truncate text-[0.94rem] font-bold tracking-[-0.02em] text-white sm:text-[1rem]">
               {item.title}
             </div>
-            <div className="truncate text-[0.72rem] text-zinc-400">
+            <div className="truncate text-[0.72rem] text-zinc-400 tabular-nums">
               {metaParts.join(" · ")}
             </div>
           </div>
@@ -272,16 +193,6 @@ export function TheaterPlayer({
             <span className="hidden sm:inline">Serveur suivant</span>
           </button>
 
-          <a
-            href={`https://www.opensubtitles.org/fr/search2/sublanguageid-${openSubLangCode}/moviename-${encodeURIComponent(item.title)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`Rechercher les sous-titres sur OpenSubtitles (${openSubLabel})`}
-            className="inline-flex min-h-[36px] items-center whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-medium text-white no-underline transition-colors hover:border-[#e50914]"
-          >
-            {openSubLabel}
-          </a>
-
           <button
             type="button"
             onClick={handleDownloadClick}
@@ -290,18 +201,10 @@ export function TheaterPlayer({
           >
             ⬇ Télécharger
           </button>
-
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="min-h-[36px] cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-semibold text-white transition-colors hover:border-zinc-500"
-          >
-            {isFullscreen ? "Quitter" : "Plein écran"}
-          </button>
         </div>
       </div>
 
-      {/* Video iframe */}
+      {/* Video iframe — native fullscreen button inside player works on desktop & mobile */}
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
         {!frameLoaded && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-zinc-400">
@@ -324,7 +227,7 @@ export function TheaterPlayer({
         />
       </div>
 
-      {/* Bottom controls */}
+      {/* Bottom controls — clean single row (no subtitle selector button) */}
       <div className="theater-bottom flex shrink-0 flex-col gap-2 border-t border-[#1d1d24] bg-[#0a0a0d] px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
         <div className="no-scrollbar flex flex-wrap items-center gap-1.5 overflow-x-auto">
           <span className="mr-1 text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-zinc-400">
@@ -355,22 +258,10 @@ export function TheaterPlayer({
             Source 2 · frameXTV
           </button>
 
-          <select
-            value={activeSubLang}
-            aria-label="Langue des sous-titres"
-            onChange={(e) => onSubLangChange(e.target.value)}
-            className="min-h-[32px] cursor-pointer rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.76rem] text-white outline-none"
-          >
-            <option value="ar">Sous-titres : AR</option>
-            <option value="fr">Sous-titres : FR</option>
-            <option value="en">Sous-titres : EN</option>
-            <option value="off">Sous-titres : Off</option>
-          </select>
-
           <button
             type="button"
             onClick={onShieldModeCycle}
-            title="Cliquez pour changer le mode anti-pub : Auto -> Strict (bloque les popups même sur 1Flow) -> Off"
+            title="Auto -> Strict (sandbox anti-popup total) -> Off"
             className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.76rem] font-semibold transition-colors ${
               shieldMode === "strict"
                 ? "border-emerald-500/80 bg-emerald-950/70 text-emerald-300"
