@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CatalogItem } from "../data/catalog";
+import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
 
 interface HeroCarouselProps {
   slides: CatalogItem[];
@@ -27,6 +28,7 @@ export function HeroCarousel({
 
   const count = slides.length;
   const activeIdx = count ? heroIdx % count : 0;
+  const nextIdx = count > 1 ? (activeIdx + 1) % count : 0;
   const item = slides[activeIdx];
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export function HeroCarousel({
 
   return (
     <section
-      className="relative flex min-h-[410px] w-full flex-col justify-end overflow-hidden border-b border-[#19191f] bg-[#070709] sm:min-h-[460px] lg:min-h-[500px]"
+      className="relative flex min-h-[420px] w-full flex-col justify-end overflow-hidden border-b border-[#19191f] bg-[#070709] sm:min-h-[490px] lg:min-h-[560px] xl:min-h-[620px]"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onTouchStart={(e) => {
@@ -62,11 +64,18 @@ export function HeroCarousel({
         }
       }}
     >
-      {/* Background slides */}
+      {/* Background slides (4K WebP widescreen) */}
       <div className="pointer-events-none absolute inset-0">
         {slides.map((slide, i) => {
           const active = i === activeIdx;
-          const imgBroken = Boolean(brokenImages[slide.id]);
+          const shouldEagerLoad = active || i === nextIdx || i === 0;
+          const heroArt = getHeroArtwork(slide);
+          const primarySrc = heroArt?.url ?? upgradePosterWebp(slide.posterUrl, 2400);
+          const fallbackSrc = upgradePosterWebp(slide.posterUrl, 1200) ?? slide.posterUrl;
+          const primaryBroken = Boolean(brokenImages[`hero:${slide.id}`]);
+          const fallbackBroken = Boolean(brokenImages[`fb:${slide.id}`]);
+          const src = !primaryBroken ? primarySrc : !fallbackBroken ? fallbackSrc : undefined;
+          const imgKey = !primaryBroken ? `hero:${slide.id}` : `fb:${slide.id}`;
           return (
             <div
               key={`${slide.type}:${slide.id}`}
@@ -77,17 +86,21 @@ export function HeroCarousel({
                 background: `radial-gradient(ellipse 80% 80% at 72% 35%, ${slide.from} 0%, ${slide.via} 48%, #050505 100%)`,
               }}
             >
-              {slide.posterUrl && !imgBroken && (
+              {src && (
                 <img
-                  src={slide.posterUrl}
+                  src={src}
                   alt=""
-                  loading={i === 0 ? "eager" : "lazy"}
-                  decoding="async"
+                  loading={shouldEagerLoad ? "eager" : "lazy"}
+                  decoding={active ? "sync" : "async"}
+                  fetchPriority={active ? "high" : shouldEagerLoad ? "auto" : "low"}
                   referrerPolicy="no-referrer"
                   onError={() =>
-                    setBrokenImages((prev) => ({ ...prev, [slide.id]: true }))
+                    setBrokenImages((prev) => ({ ...prev, [imgKey]: true }))
                   }
-                  className="h-full w-full object-cover object-center opacity-100 brightness-100 sm:object-[center_22%]"
+                  className="h-full w-full object-cover opacity-100 brightness-100"
+                  style={{
+                    objectPosition: heroArt && !primaryBroken ? heroArt.objectPosition : "center 22%",
+                  }}
                 />
               )}
             </div>

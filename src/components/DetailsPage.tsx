@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Download, Play, Plus, Check } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
+import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
 import { fallbackGradient, tvEpisodeCounts } from "../utils/stream";
 import type { WatchProgressMap } from "../utils/watchProgress";
 import { LandscapeCard } from "./LandscapeCard";
@@ -32,10 +33,12 @@ export function DetailsPage({
 }: DetailsPageProps) {
   const [selectedSeason, setSelectedSeason] = useState(1);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [backdropFailed, setBackdropFailed] = useState(false);
 
   useEffect(() => {
     setSelectedSeason(1);
     setPosterFailed(false);
+    setBackdropFailed(false);
   }, [item?.id, item?.type]);
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
@@ -53,6 +56,9 @@ export function DetailsPage({
   const isTv = item.type === "tv";
   const isSaved = watchlist.includes(item.id);
   const epCount = isTv ? counts[selectedSeason - 1] || 1 : 0;
+  const heroArt = getHeroArtwork(item);
+  const hdPoster = upgradePosterWebp(item.posterUrl, 1000);
+  const backdropSrc = !backdropFailed && heroArt ? heroArt.url : !posterFailed ? hdPoster : undefined;
 
   return (
     <div
@@ -90,13 +96,25 @@ export function DetailsPage({
           className="absolute inset-0"
           style={{ background: fallbackGradient(item) }}
         />
-        {item.posterUrl && !posterFailed && (
+        {backdropSrc && (
           <img
-            src={item.posterUrl}
+            src={backdropSrc}
             alt=""
             referrerPolicy="no-referrer"
-            onError={() => setPosterFailed(true)}
-            className="absolute inset-0 h-full w-full object-cover object-[center_22%] opacity-60 blur-[2px] brightness-90"
+            onError={() => {
+              if (!backdropFailed && heroArt) setBackdropFailed(true);
+              else setPosterFailed(true);
+            }}
+            className={`absolute inset-0 h-full w-full object-cover ${
+              heroArt && !backdropFailed
+                ? "opacity-75 brightness-95"
+                : "object-[center_22%] opacity-60 blur-[2px] brightness-90"
+            }`}
+            style={
+              heroArt && !backdropFailed
+                ? { objectPosition: heroArt.objectPosition }
+                : undefined
+            }
           />
         )}
         <div
@@ -118,11 +136,12 @@ export function DetailsPage({
           {/* Sharp Poster */}
           <div className="mx-auto w-[180px] shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#141419] shadow-2xl shadow-black/70 sm:mx-0 sm:w-[220px] lg:w-[250px]">
             <div className="aspect-[2/3] w-full" style={{ background: fallbackGradient(item) }}>
-              {item.posterUrl && !posterFailed && (
+              {hdPoster && !posterFailed && (
                 <img
-                  src={item.posterUrl}
+                  src={hdPoster}
                   alt={`Affiche de ${item.title}`}
                   referrerPolicy="no-referrer"
+                  onError={() => setPosterFailed(true)}
                   className="h-full w-full object-cover object-center"
                 />
               )}
