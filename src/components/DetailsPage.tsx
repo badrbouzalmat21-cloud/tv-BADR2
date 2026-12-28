@@ -1,0 +1,300 @@
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Download, Play, Plus, Check } from "lucide-react";
+import type { CatalogItem } from "../data/catalog";
+import { fallbackGradient, tvEpisodeCounts } from "../utils/stream";
+import { LandscapeCard } from "./LandscapeCard";
+
+interface DetailsPageProps {
+  item: CatalogItem | null;
+  allItems: CatalogItem[];
+  watchlist: string[];
+  top10Keys: Set<string>;
+  onClose: () => void;
+  onPlay: (item: CatalogItem, season?: number, episode?: number) => void;
+  onSelectItem: (item: CatalogItem) => void;
+  onToggleSave: (id: string) => void;
+  onDownload: (item: CatalogItem, season?: number, episode?: number) => void;
+}
+
+export function DetailsPage({
+  item,
+  allItems,
+  watchlist,
+  top10Keys,
+  onClose,
+  onPlay,
+  onSelectItem,
+  onToggleSave,
+  onDownload,
+}: DetailsPageProps) {
+  const [selectedSeason, setSelectedSeason] = useState(1);
+  const [posterFailed, setPosterFailed] = useState(false);
+
+  useEffect(() => {
+    setSelectedSeason(1);
+    setPosterFailed(false);
+  }, [item?.id, item?.type]);
+
+  const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
+
+  const similarItems = useMemo(() => {
+    if (!item) return [];
+    return allItems
+      .filter((it) => it.id !== item.id && it.genre === item.genre)
+      .sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating))
+      .slice(0, 12);
+  }, [item, allItems]);
+
+  if (!item) return null;
+
+  const isTv = item.type === "tv";
+  const isSaved = watchlist.includes(item.id);
+  const epCount = isTv ? counts[selectedSeason - 1] || 1 : 0;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Informations sur ${item.title}`}
+      className="fixed inset-0 z-[9500] overflow-y-auto bg-[#0b0b0e] text-white"
+    >
+      {/* Top sticky navigation bar */}
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0b0b0e]/90 px-4 py-3 backdrop-blur-md">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#16161d] px-3 text-[0.82rem] font-semibold text-white transition-colors hover:border-white/40"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Retour</span>
+        </button>
+        <div className="truncate text-[0.82rem] font-semibold text-zinc-300">
+          {isTv ? "Série" : "Film"} · {item.genre} · {item.year}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer la fiche"
+          className="min-h-[36px] cursor-pointer rounded-lg border border-white/15 bg-[#16161d] px-3 text-sm font-bold text-white transition-colors hover:border-white/40"
+        >
+          ✕
+        </button>
+      </div>
+
+      {/* Vibrant Backdrop Hero */}
+      <section className="relative overflow-hidden border-b border-white/[0.06]">
+        <div
+          className="absolute inset-0"
+          style={{ background: fallbackGradient(item) }}
+        />
+        {item.posterUrl && !posterFailed && (
+          <img
+            src={item.posterUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            onError={() => setPosterFailed(true)}
+            className="absolute inset-0 h-full w-full object-cover object-[center_22%] opacity-60 blur-[2px] brightness-90"
+          />
+        )}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(11,11,14,0.94) 0%, rgba(11,11,14,0.72) 55%, rgba(11,11,14,0.4) 100%)",
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(11,11,14,0.2) 0%, #0b0b0e 100%)",
+          }}
+        />
+
+        <div className="relative z-10 mx-auto flex w-[min(1280px,94%)] flex-col gap-6 py-8 sm:flex-row sm:items-end sm:gap-8 sm:py-12">
+          {/* Sharp Poster */}
+          <div className="mx-auto w-[180px] shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#141419] shadow-2xl shadow-black/70 sm:mx-0 sm:w-[220px] lg:w-[250px]">
+            <div className="aspect-[2/3] w-full" style={{ background: fallbackGradient(item) }}>
+              {item.posterUrl && !posterFailed && (
+                <img
+                  src={item.posterUrl}
+                  alt={`Affiche de ${item.title}`}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover object-center"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Info Column */}
+          <div className="flex-1 min-w-0">
+            <div className="mb-2.5 flex flex-wrap items-center gap-2 text-[0.76rem] font-semibold">
+              <span className="rounded bg-[#e50914] px-2 py-0.5 uppercase tracking-[0.06em] text-white">
+                {isTv ? "Série" : "Film"}
+              </span>
+              <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-amber-400 tabular-nums">
+                ★ {item.rating} / 10
+              </span>
+              <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
+                {item.year}
+              </span>
+              <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200">
+                {item.genre}
+              </span>
+              {item.runtime && (
+                <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
+                  {item.runtime}
+                </span>
+              )}
+              {isTv && (
+                <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
+                  {counts.length} saison{counts.length > 1 ? "s" : ""}
+                </span>
+              )}
+            </div>
+
+            <h1 className="font-display m-0 text-[clamp(1.85rem,4.5vw,3.1rem)] font-black leading-[1.06] tracking-[-0.03em] text-white">
+              {item.title}
+            </h1>
+
+            {item.tagline && (
+              <p className="mt-2 text-[0.95rem] font-medium italic text-zinc-300/90">
+                &laquo;&nbsp;{item.tagline}&nbsp;&raquo;
+              </p>
+            )}
+
+            {item.synopsis && (
+              <p className="mt-4 max-w-[66ch] text-[0.92rem] leading-relaxed text-zinc-200 sm:text-[0.98rem]">
+                {item.synopsis}
+              </p>
+            )}
+
+            {item.director && (
+              <div className="mt-4 text-[0.84rem] text-zinc-300">
+                <span className="font-semibold text-zinc-400">
+                  {isTv ? "Création / Réal. : " : "Réalisateur : "}
+                </span>
+                <span className="font-semibold text-white">{item.director}</span>
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => onPlay(item, isTv ? selectedSeason : 1, 1)}
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.92rem] font-bold text-white shadow-lg shadow-black/50 transition-colors hover:bg-[#c90812]"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>{isTv ? `Regarder S${selectedSeason} E1` : "Regarder"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onDownload(item, isTv ? selectedSeason : 1, 1)}
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-white/25 bg-[#17171f] px-4 py-2 text-[0.88rem] font-semibold text-white transition-colors hover:border-[#e50914]"
+              >
+                <Download className="h-4 w-4" />
+                <span>Télécharger</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleSave(item.id)}
+                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border px-4 py-2 text-[0.88rem] font-semibold transition-colors ${
+                  isSaved
+                    ? "border-[#e50914] bg-[#e50914]/20 text-white"
+                    : "border-white/25 bg-black/50 text-zinc-100 hover:border-white/50"
+                }`}
+              >
+                {isSaved ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                <span>{isSaved ? "Dans ma liste" : "Ma liste"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Seasons & Episodes (TV Series) */}
+      {isTv && counts.length > 0 && (
+        <section className="mx-auto w-[min(1280px,94%)] py-8">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display m-0 text-[1.25rem] font-extrabold text-white">
+              Épisodes
+            </h2>
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              {counts.map((c, idx) => {
+                const sNum = idx + 1;
+                const active = sNum === selectedSeason;
+                return (
+                  <button
+                    key={sNum}
+                    type="button"
+                    onClick={() => setSelectedSeason(sNum)}
+                    className={`min-h-[34px] shrink-0 cursor-pointer rounded-md border px-3 text-[0.8rem] font-semibold transition-colors ${
+                      active
+                        ? "border-[#e50914] bg-[#e50914] text-white"
+                        : "border-white/15 bg-[#15151b] text-zinc-300 hover:border-white/35 hover:text-white"
+                    }`}
+                  >
+                    Saison {sNum} ({c})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+            {Array.from({ length: epCount }, (_, idx) => idx + 1).map((ep) => (
+              <div
+                key={ep}
+                className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#14141a] px-3 py-2.5 transition-colors hover:border-[#e50914]/70"
+              >
+                <button
+                  type="button"
+                  onClick={() => onPlay(item, selectedSeason, ep)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[0.82rem] font-semibold text-white"
+                >
+                  <Play className="h-3.5 w-3.5 shrink-0 fill-[#e50914] text-[#e50914]" />
+                  <span className="truncate">Épisode {ep}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDownload(item, selectedSeason, ep)}
+                  title={`Télécharger S${selectedSeason} E${ep}`}
+                  aria-label={`Télécharger Saison ${selectedSeason} Épisode ${ep}`}
+                  className="cursor-pointer rounded border border-white/15 bg-black/50 px-1.5 py-0.5 text-[0.7rem] text-zinc-300 hover:border-[#e50914] hover:text-white"
+                >
+                  ⬇
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Similar Titles */}
+      {similarItems.length > 0 && (
+        <section className="mx-auto w-[min(1280px,94%)] pb-14 pt-4">
+          <h2 className="font-display mb-3.5 text-[1.2rem] font-extrabold text-white sm:text-[1.35rem]">
+            Dans le même genre · {item.genre}
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {similarItems.map((sim) => (
+              <LandscapeCard
+                key={`${sim.type}:${sim.id}`}
+                item={sim}
+                isTop10={
+                  top10Keys.has(`${sim.type}:${sim.id}`) || parseFloat(sim.rating) >= 8.6
+                }
+                isRecent={sim.year >= 2022}
+                isSaved={watchlist.includes(sim.id)}
+                onPlay={(it) => onPlay(it)}
+                onInfo={onSelectItem}
+                onToggleSave={onToggleSave}
+                onDownload={(it) => onDownload(it)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

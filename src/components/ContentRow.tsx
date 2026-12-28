@@ -9,6 +9,7 @@ interface ContentRowProps {
   top10Keys: Set<string>;
   rankMap?: Map<string, number>;
   onPlay: (item: CatalogItem) => void;
+  onInfo: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
   onDownload: (item: CatalogItem) => void;
   onSeeAll?: () => void;
@@ -23,6 +24,7 @@ export function ContentRow({
   top10Keys,
   rankMap,
   onPlay,
+  onInfo,
   onToggleSave,
   onDownload,
   onSeeAll,
@@ -156,6 +158,7 @@ export function ContentRow({
                 isSaved={watchlist.includes(item.id)}
                 rankNumber={rankNumber}
                 onPlay={onPlay}
+                onInfo={onInfo}
                 onToggleSave={onToggleSave}
                 onDownload={onDownload}
                 className="w-[70vw] shrink-0 snap-start sm:w-[44vw] md:w-[30vw] lg:w-[23.5%] xl:w-[19%]"

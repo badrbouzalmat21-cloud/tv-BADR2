@@ -76,3 +76,190 @@
 .theater-overlay:-webkit-full-screen .theater-bottom {
   display: none !important;
 }
+
+/* Smooth 1.5s 3D TV-BADR Intro Splash */
+.intro-splash {
+  perspective: 1100px;
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.intro-splash-exit {
+  opacity: 0;
+  transform: scale(1.1);
+  pointer-events: none;
+}
+
+.intro-aura {
+  background: radial-gradient(
+    ellipse 55% 42% at 50% 50%,
+    rgba(229, 9, 20, 0.32) 0%,
+    rgba(130, 6, 14, 0.14) 38%,
+    rgba(5, 5, 7, 0) 72%
+  );
+  animation: introAuraPulse 1.8s ease-out forwards;
+}
+
+.intro-stage {
+  transform-style: preserve-3d;
+  perspective: 1100px;
+}
+
+.intro-logo-3d {
+  transform-style: preserve-3d;
+  animation: introLogo3D 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  filter: drop-shadow(0 18px 42px rgba(229, 9, 20, 0.35))
+    drop-shadow(0 4px 12px rgba(0, 0, 0, 0.85));
+}
+
+.intro-wordmark {
+  position: relative;
+  overflow: hidden;
+  text-shadow:
+    0 2px 0 rgba(120, 12, 18, 0.65),
+    0 6px 24px rgba(229, 9, 20, 0.28);
+}
+
+.intro-prism {
+  animation: introPrismPop 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  filter: drop-shadow(0 0 18px rgba(229, 9, 20, 0.78));
+}
+
+.intro-sheen {
+  background: linear-gradient(
+    108deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.42) 48%,
+    transparent 74%
+  );
+  transform: translateX(-140%);
+  mix-blend-mode: overlay;
+  animation: introSheen 1.2s 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.intro-sub {
+  opacity: 0;
+  animation: introSubFade 0.85s 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.intro-bar {
+  background: linear-gradient(90deg, transparent, #e50914 30%, #ff4d57 50%, #e50914 70%, transparent);
+  transform: scaleX(0);
+  box-shadow: 0 0 16px rgba(229, 9, 20, 0.85);
+  animation: introBarExpand 1.05s 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.intro-streak {
+  background: linear-gradient(90deg, transparent, rgba(229, 9, 20, 0.48), transparent);
+  opacity: 0;
+  animation: introStreak 1.2s 0.14s ease-out forwards;
+}
+
+@keyframes introLogo3D {
+  0% {
+    opacity: 0;
+    transform: translateZ(-260px) rotateX(28deg) rotateY(-24deg) scale(0.74);
+  }
+  58% {
+    opacity: 1;
+    transform: translateZ(18px) rotateX(-3deg) rotateY(4deg) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateZ(0) rotateX(0deg) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes introPrismPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.25) rotate(-42deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.18) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes introSheen {
+  0% {
+    transform: translateX(-140%);
+  }
+  100% {
+    transform: translateX(140%);
+  }
+}
+
+@keyframes introSubFade {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+    letter-spacing: 0.62em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.42em;
+  }
+}
+
+@keyframes introBarExpand {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  65% {
+    opacity: 1;
+    transform: scaleX(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes introStreak {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scaleX(0.15);
+  }
+  45% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scaleX(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scaleX(1.45);
+  }
+}
+
+@keyframes introAuraPulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(1.16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-logo-3d,
+  .intro-prism,
+  .intro-sheen,
+  .intro-bar,
+  .intro-streak,
+  .intro-aura {
+    animation-duration: 0.25s !important;
+  }
+}
+

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, ShieldCheck, X } from "lucide-react";
 import { BrandLogo } from "./components/BrandLogo";
 import { ContentRow } from "./components/ContentRow";
+import { DetailsPage } from "./components/DetailsPage";
 import { DownloadSheet } from "./components/DownloadSheet";
 import { HeroCarousel } from "./components/HeroCarousel";
+import { IntroSplash } from "./components/IntroSplash";
 import { LandscapeCard } from "./components/LandscapeCard";
 import { TheaterPlayer } from "./components/TheaterPlayer";
 import {
@@ -97,6 +99,9 @@ export default function App() {
 
   const [activeProvider, setActiveProvider] = useState<"p1" | "p2">("p2");
   const [activeServer, setActiveServer] = useState<string>("");
+
+  const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [detailsItem, setDetailsItem] = useState<CatalogItem | null>(null);
 
   const [playingItem, setPlayingItem] = useState<CatalogItem | null>(null);
   const [playSeason, setPlaySeason] = useState<number>(1);
@@ -262,14 +267,14 @@ export default function App() {
 
   // Body scroll lock while overlay is open
   useEffect(() => {
-    const locked = Boolean(playingItem || downloadState);
+    const locked = Boolean(playingItem || downloadState || detailsItem || showIntro);
     document.body.style.overflow = locked ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [playingItem, downloadState]);
+  }, [playingItem, downloadState, detailsItem, showIntro]);
 
-  // Escape key closes DownloadSheet first, then TheaterPlayer, then search
+  // Escape key closes DownloadSheet first, then TheaterPlayer, then DetailsPage, then search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -277,6 +282,8 @@ export default function App() {
         setDownloadState(null);
       } else if (playingItem) {
         setPlayingItem(null);
+      } else if (detailsItem) {
+        setDetailsItem(null);
       } else if (searchOpen) {
         setSearchOpen(false);
         setSearchQuery("");
@@ -284,7 +291,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [downloadState, playingItem, searchOpen]);
+  }, [downloadState, playingItem, detailsItem, searchOpen]);
 
   const navigate = useCallback(
     (next: NavKey) => {
@@ -331,10 +338,14 @@ export default function App() {
     );
   }, []);
 
-  const handlePlay = useCallback((item: CatalogItem) => {
-    setPlaySeason(1);
-    setPlayEpisode(1);
+  const handlePlay = useCallback((item: CatalogItem, season = 1, episode = 1) => {
+    setPlaySeason(season);
+    setPlayEpisode(episode);
     setPlayingItem(item);
+  }, []);
+
+  const handleOpenInfo = useCallback((item: CatalogItem) => {
+    setDetailsItem(item);
   }, []);
 
   const handleOpenDownload = useCallback(
@@ -492,8 +503,9 @@ export default function App() {
           <HeroCarousel
             slides={heroSlides}
             watchlist={watchlist}
-            paused={Boolean(playingItem || downloadState)}
+            paused={Boolean(playingItem || downloadState || detailsItem || showIntro)}
             onPlay={handlePlay}
+            onInfo={handleOpenInfo}
             onDownload={(it) => handleOpenDownload(it)}
             onToggleSave={handleToggleSave}
           />
@@ -543,6 +555,7 @@ export default function App() {
                 watchlist={watchlist}
                 top10Keys={top10Set}
                 onPlay={handlePlay}
+                onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
                 onSeeAll={() => navigate("saved")}
@@ -562,6 +575,7 @@ export default function App() {
               top10Keys={top10Set}
               rankMap={top10RankMap}
               onPlay={handlePlay}
+              onInfo={handleOpenInfo}
               onToggleSave={handleToggleSave}
               onDownload={(it) => handleOpenDownload(it)}
             />
@@ -579,6 +593,7 @@ export default function App() {
               top10Keys={top10Set}
               rankMap={top10RankMap}
               onPlay={handlePlay}
+              onInfo={handleOpenInfo}
               onToggleSave={handleToggleSave}
               onDownload={(it) => handleOpenDownload(it)}
             />
@@ -591,6 +606,7 @@ export default function App() {
                 top10Keys={top10Set}
                 rankMap={top10RankMap}
                 onPlay={handlePlay}
+                onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
               />
@@ -605,6 +621,7 @@ export default function App() {
                 top10Keys={top10Set}
                 rankMap={top10RankMap}
                 onPlay={handlePlay}
+                onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
                 onSeeAll={() => setActiveGenre(row.genre)}
@@ -618,6 +635,7 @@ export default function App() {
                 watchlist={watchlist}
                 top10Keys={top10Set}
                 onPlay={handlePlay}
+                onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
                 onSeeAll={() => navigate("tv")}
@@ -666,6 +684,7 @@ export default function App() {
                       isSaved={watchlist.includes(item.id)}
                       rankNumber={rankNumber}
                       onPlay={handlePlay}
+                      onInfo={handleOpenInfo}
                       onToggleSave={handleToggleSave}
                       onDownload={(it) => handleOpenDownload(it)}
                     />
@@ -734,6 +753,22 @@ export default function App() {
         initialEpisode={downloadState?.episode ?? 1}
         onClose={() => setDownloadState(null)}
       />
+
+      {/* Full Info Page (all films & series) */}
+      <DetailsPage
+        item={detailsItem}
+        allItems={CATALOG}
+        watchlist={watchlist}
+        top10Keys={top10Set}
+        onClose={() => setDetailsItem(null)}
+        onPlay={handlePlay}
+        onSelectItem={handleOpenInfo}
+        onToggleSave={handleToggleSave}
+        onDownload={handleOpenDownload}
+      />
+
+      {/* Smooth 1.5s 3D Intro Splash */}
+      {showIntro && <IntroSplash onDone={() => setShowIntro(false)} />}
     </div>
   );
 }

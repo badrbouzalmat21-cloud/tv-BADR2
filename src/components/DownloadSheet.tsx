@@ -56,6 +56,22 @@ export function DownloadSheet({
     setMagnetNotice("");
   }, [item, initialSeason, initialEpisode, counts.length]);
 
+  const loadPack = useCallback(() => {
+    setDlLoading(true);
+    setDlError("");
+    return loadDlData()
+      .then((data) => {
+        setDlPack(data);
+        setDlLoading(false);
+        return data;
+      })
+      .catch((err) => {
+        setDlError(err instanceof Error ? err.message : "erreur inconnue");
+        setDlLoading(false);
+        return null;
+      });
+  }, []);
+
   // Lazy load /dl-data.json only when the download sheet is opened
   useEffect(() => {
     if (!item || dlPack) return;
@@ -79,6 +95,23 @@ export function DownloadSheet({
       cancelled = true;
     };
   }, [item, dlPack]);
+
+  // If a TV show has zero direct 1Flow links at all, auto-open Magnet tab so user gets working links immediately
+  const autoSwitchedRef = useRef<string>("");
+  useEffect(() => {
+    if (!item || !dlPack) return;
+    const key = `${item.type}:${item.id}:${initialSeason}:${initialEpisode}`;
+    if (autoSwitchedRef.current === key) return;
+    autoSwitchedRef.current = key;
+    if (item.type === "tv") {
+      const exactKey = `tv:${item.id}:${initialSeason || 1}:${initialEpisode || 1}`;
+      const hasExact = (dlPack.dl[exactKey]?.length ?? 0) > 0;
+      const hasPack = (dlPack.dl[`tv:${item.id}:1:1`]?.length ?? 0) > 0;
+      if (!hasExact && !hasPack && dlPack.imdb[`tv:${item.id}`]) {
+        setTab("magnet");
+      }
+    }
+  }, [item, dlPack, initialSeason, initialEpisode]);
 
   const maxEp = item?.type === "tv" ? counts[season - 1] || 1 : 1;
   const safeEpisode = Math.min(episode, maxEp);
@@ -127,15 +160,20 @@ export function DownloadSheet({
   if (!item) return null;
 
   const isTv = item.type === "tv";
-  const directKey = isTv
+  const exactKey = isTv
     ? `tv:${item.id}:${season}:${safeEpisode}`
     : `movie:${item.id}`;
+  const exactRaw = dlPack?.dl[exactKey] ?? [];
+  const usedFallbackPack =
+    Boolean(isTv && exactRaw.length === 0 && (dlPack?.dl[`tv:${item.id}:1:1`]?.length ?? 0) > 0);
+  const effectiveRaw = usedFallbackPack
+    ? dlPack?.dl[`tv:${item.id}:1:1`] ?? []
+    : exactRaw;
 
   const directLinks = (() => {
-    const raw = dlPack?.dl[directKey] ?? [];
     const seen = new Set<string>();
     const out: { label: string; url: string; host: string }[] = [];
-    for (const pair of raw) {
+    for (const pair of effectiveRaw) {
       const label = String(pair?.[0] ?? "").trim() || "Source";
       const url = sanitizeExternalUrl(pair?.[1]);
       if (!url || seen.has(url)) continue;
@@ -278,18 +316,33 @@ export function DownloadSheet({
           )}
 
           {!dlLoading && dlError && (
-            <p className="px-1 py-3 text-[0.82rem] text-zinc-400">
-              Impossible de charger les liens directs ({dlError}).
-            </p>
+            <div className="space-y-3 px-1 py-2">
+              <p className="text-[0.82rem] text-zinc-400">
+                Impossible de charger les liens directs ({dlError}).
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadPack()}
+                className="min-h-[36px] cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-3.5 text-[0.8rem] font-semibold text-white hover:border-[#e50914]"
+              >
+                ↻ Réessayer
+              </button>
+            </div>
           )}
 
           {!dlLoading && !dlError && dlPack && tab === "direct" && (
             <>
+              {usedFallbackPack && directLinks.length > 0 && (
+                <div className="mb-2 rounded-[9px] border border-amber-700/50 bg-amber-950/35 px-3 py-2 text-[0.74rem] text-amber-200">
+                  Liens Saison 1 / Pack complet affichés pour cette série. Pour cet épisode exact,
+                  utilisez l&apos;onglet <strong className="text-white">Magnet</strong>.
+                </div>
+              )}
               {directLinks.length === 0 ? (
                 <div className="space-y-3 px-1 py-2">
                   <p className="text-[0.82rem] leading-relaxed text-zinc-400">
                     {isTv
-                      ? "Aucun lien direct 1Flow pour cet épisode (les liens directs sont fournis pour la saison 1 ; pour les autres saisons utilise les magnets)."
+                      ? "Aucun lien direct 1Flow pour cette série — utilisez les liens Magnet qui couvrent toutes les saisons et épisodes."
                       : "Aucun lien direct 1Flow pour ce film."}
                   </p>
                   <button

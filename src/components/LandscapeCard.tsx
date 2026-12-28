@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Info } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { fallbackGradient } from "../utils/stream";
 
@@ -10,6 +11,7 @@ interface LandscapeCardProps {
   rankNumber?: number;
   className?: string;
   onPlay: (item: CatalogItem) => void;
+  onInfo: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
   onDownload: (item: CatalogItem) => void;
 }
@@ -22,16 +24,25 @@ export function LandscapeCard({
   rankNumber,
   className = "",
   onPlay,
+  onInfo,
   onToggleSave,
   onDownload,
 }: LandscapeCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const hasPoster = Boolean(item.posterUrl && !imgFailed);
 
+  const metaLine = [
+    item.year,
+    item.genre,
+    item.type === "tv"
+      ? `${item.seasons || 1} S.`
+      : item.runtime || "",
+  ].filter(Boolean);
+
   return (
     <article
       onClick={() => onPlay(item)}
-      className={`catalog-card group relative aspect-[16/9] cursor-pointer overflow-hidden rounded-[8px] border border-white/[0.08] bg-[#121216] transition-all duration-200 hover:z-10 hover:scale-[1.03] hover:border-white/30 hover:shadow-[0_14px_34px_rgba(0,0,0,0.75)] ${className}`}
+      className={`catalog-card group relative aspect-[16/9] cursor-pointer overflow-hidden rounded-[8px] border border-white/[0.08] bg-[#121216] transition-all duration-200 hover:z-20 hover:scale-[1.04] hover:border-white/35 hover:shadow-[0_18px_38px_rgba(0,0,0,0.82)] ${className}`}
     >
       {/* Dynamic color base */}
       <div
@@ -87,10 +98,10 @@ export function LandscapeCard({
         }}
       />
 
-      {/* TOP 10 corner ribbon badge (exact style from screenshots) */}
+      {/* TOP 10 corner ribbon badge */}
       {isTop10 && (
         <div
-          className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex flex-col items-center justify-center rounded-[3px] bg-[#e50914] px-[5px] py-[2px] text-center shadow-md shadow-black/50"
+          className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex flex-col items-center justify-center rounded-[3px] bg-[#e50914] px-[5px] py-[2px] text-center shadow-md shadow-black/50 transition-opacity duration-150 group-hover:opacity-0 sm:group-hover:opacity-0"
           aria-label={rankNumber ? `Top ${rankNumber}` : "Top 10"}
         >
           <span className="text-[7px] font-black leading-[1] tracking-[0.04em] text-white">
@@ -102,8 +113,19 @@ export function LandscapeCard({
         </div>
       )}
 
-      {/* Hover quick action buttons (top-right) */}
-      <div className="absolute right-1.5 top-1.5 z-20 flex items-center gap-1 opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover:opacity-100">
+      {/* Mobile quick buttons (top-right, visible on touch) */}
+      <div className="absolute right-1.5 top-1.5 z-20 flex items-center gap-1 sm:hidden">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onInfo(item);
+          }}
+          aria-label={`Infos sur ${item.title}`}
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-white/25 bg-black/75 text-white backdrop-blur-sm"
+        >
+          <Info className="h-3.5 w-3.5" />
+        </button>
         <button
           type="button"
           onClick={(e) => {
@@ -111,11 +133,10 @@ export function LandscapeCard({
             onToggleSave(item.id);
           }}
           aria-label={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
-          title={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
-          className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border text-[0.72rem] font-bold backdrop-blur-sm transition-colors ${
+          className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border text-[0.72rem] font-bold backdrop-blur-sm ${
             isSaved
               ? "border-[#e50914] bg-[#e50914] text-white"
-              : "border-white/25 bg-black/75 text-white hover:border-white/60"
+              : "border-white/25 bg-black/75 text-white"
           }`}
         >
           {isSaved ? "✓" : "+"}
@@ -127,15 +148,14 @@ export function LandscapeCard({
             onDownload(item);
           }}
           aria-label={`Télécharger ${item.title}`}
-          title="Télécharger (1Flow / Magnet)"
-          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-white/25 bg-black/75 text-[0.72rem] font-bold text-white backdrop-blur-sm transition-colors hover:border-[#e50914] hover:bg-[#e50914]"
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-white/25 bg-black/75 text-[0.72rem] font-bold text-white backdrop-blur-sm"
         >
           ⬇
         </button>
       </div>
 
-      {/* Title & metadata overlay */}
-      <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end p-2.5 pr-3 pb-3 sm:p-3 sm:pb-3.5">
+      {/* Default title & metadata overlay (fades out on desktop hover) */}
+      <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end p-2.5 pr-3 pb-3 transition-opacity duration-150 sm:p-3 sm:pb-3.5 sm:group-hover:opacity-0">
         <div className="max-w-[74%]">
           <h3 className="font-display m-0 line-clamp-2 text-[0.88rem] font-bold leading-[1.12] tracking-[-0.02em] text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-[1rem]">
             {item.title}
@@ -154,17 +174,93 @@ export function LandscapeCard({
         </div>
       </div>
 
-      {/* Bottom-center "Récemment ajouté" badge (exact sharp rectangle from screenshots) */}
+      {/* Bottom-center "Récemment ajouté" badge */}
       {isRecent && (
-        <div className="pointer-events-none absolute bottom-0 left-1/2 z-10 -translate-x-1/2 rounded-t-[3px] bg-[#e50914] px-2 py-[2px] whitespace-nowrap text-[0.58rem] font-bold tracking-[0.02em] text-white shadow-sm shadow-black/60 sm:text-[0.62rem]">
+        <div className="pointer-events-none absolute bottom-0 left-1/2 z-10 -translate-x-1/2 rounded-t-[3px] bg-[#e50914] px-2 py-[2px] whitespace-nowrap text-[0.58rem] font-bold tracking-[0.02em] text-white shadow-sm shadow-black/60 transition-opacity duration-150 sm:text-[0.62rem] sm:group-hover:opacity-0">
           Récemment ajouté
         </div>
       )}
 
-      {/* Subtle centered play trigger on hover */}
-      <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/25 group-hover:opacity-100">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/40 bg-[#e50914]/95 pl-0.5 text-sm text-white shadow-lg shadow-black/70">
-          ▶
+      {/* Rich Desktop Hover Info Overlay */}
+      <div className="pointer-events-none absolute inset-0 z-20 hidden flex-col justify-between bg-[#0a0a0f]/92 p-2.5 opacity-0 backdrop-blur-[4px] transition-opacity duration-200 sm:flex sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
+        <div className="min-h-0">
+          <div className="flex items-start justify-between gap-1.5">
+            <h3 className="font-display m-0 line-clamp-1 text-[0.9rem] font-extrabold leading-tight tracking-[-0.02em] text-white">
+              {item.title}
+            </h3>
+            <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[0.64rem] font-bold text-amber-300 tabular-nums">
+              ★ {item.rating}
+            </span>
+          </div>
+
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-[0.63rem] font-medium text-zinc-300 tabular-nums">
+            <span>{metaLine.join(" · ")}</span>
+            {item.director && (
+              <>
+                <span className="text-zinc-500">·</span>
+                <span className="truncate text-zinc-400">{item.director}</span>
+              </>
+            )}
+          </div>
+
+          {item.synopsis && (
+            <p className="mt-1.5 line-clamp-2 text-[0.66rem] leading-[1.32] text-zinc-300/95">
+              {item.synopsis}
+            </p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 pt-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(item);
+            }}
+            className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[5px] border-0 bg-[#e50914] px-2 text-[0.68rem] font-bold text-white transition-colors hover:bg-[#c90812]"
+          >
+            <span>▶</span>
+            <span>Lire</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onInfo(item);
+            }}
+            className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[5px] border border-white/25 bg-white/10 px-2 text-[0.68rem] font-semibold text-white transition-colors hover:border-white/55 hover:bg-white/20"
+          >
+            <Info className="h-3 w-3" />
+            <span>Infos</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave(item.id);
+            }}
+            aria-label={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
+            title={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
+            className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border text-[0.72rem] font-bold transition-colors ${
+              isSaved
+                ? "border-[#e50914] bg-[#e50914] text-white"
+                : "border-white/25 bg-black/60 text-white hover:border-white/60"
+            }`}
+          >
+            {isSaved ? "✓" : "+"}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDownload(item);
+            }}
+            aria-label={`Télécharger ${item.title}`}
+            title="Télécharger"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-white/25 bg-black/60 text-[0.7rem] font-bold text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914]"
+          >
+            ⬇
+          </button>
         </div>
       </div>
     </article>

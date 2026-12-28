@@ -6,6 +6,7 @@ interface HeroCarouselProps {
   watchlist: string[];
   paused: boolean;
   onPlay: (item: CatalogItem) => void;
+  onInfo: (item: CatalogItem) => void;
   onDownload: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
 }
@@ -15,6 +16,7 @@ export function HeroCarousel({
   watchlist,
   paused,
   onPlay,
+  onInfo,
   onDownload,
   onToggleSave,
 }: HeroCarouselProps) {
@@ -85,25 +87,25 @@ export function HeroCarousel({
                   onError={() =>
                     setBrokenImages((prev) => ({ ...prev, [slide.id]: true }))
                   }
-                  className="h-full w-full object-cover object-center opacity-55 sm:object-[center_20%]"
+                  className="h-full w-full object-cover object-center opacity-100 brightness-100 sm:object-[center_22%]"
                 />
               )}
             </div>
           );
         })}
-        {/* Scrims for strong foreground readability */}
+        {/* Light cinematic scrims — keeps cover image bright & natural while text stays readable */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              "linear-gradient(90deg, rgba(5,5,5,0.94) 0%, rgba(5,5,5,0.72) 48%, rgba(5,5,5,0.22) 100%)",
+              "linear-gradient(90deg, rgba(8,8,10,0.68) 0%, rgba(8,8,10,0.32) 38%, rgba(8,8,10,0) 68%)",
           }}
         />
         <div
           className="absolute inset-0"
           style={{
             background:
-              "linear-gradient(180deg, rgba(5,5,5,0.38) 0%, rgba(5,5,5,0.08) 40%, #050505 100%)",
+              "linear-gradient(180deg, rgba(8,8,10,0) 0%, rgba(8,8,10,0.12) 55%, rgba(11,11,14,0.85) 92%, #0b0b0e 100%)",
           }}
         />
       </div>
@@ -153,12 +155,12 @@ export function HeroCarousel({
             )}
           </div>
 
-          <h1 className="m-0 text-[clamp(1.85rem,5vw,3.3rem)] font-black leading-[1.04] tracking-[-0.03em] text-white">
+          <h1 className="font-display m-0 text-[clamp(1.85rem,5vw,3.3rem)] font-black leading-[1.04] tracking-[-0.03em] text-white drop-shadow-[0_3px_14px_rgba(0,0,0,0.8)]">
             {item.title}
           </h1>
 
           {item.synopsis && (
-            <p className="mt-3 line-clamp-3 max-w-[54ch] text-[0.9rem] leading-relaxed text-zinc-300 sm:text-[0.96rem]">
+            <p className="mt-3 line-clamp-3 max-w-[54ch] text-[0.9rem] leading-relaxed text-zinc-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] sm:text-[0.96rem]">
               {item.synopsis}
             </p>
           )}
@@ -174,8 +176,16 @@ export function HeroCarousel({
             </button>
             <button
               type="button"
+              onClick={() => onInfo(item)}
+              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-white/30 bg-black/60 px-4 py-2 text-[0.86rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/60 hover:bg-black/75"
+            >
+              <span>ℹ</span>
+              <span>Plus d&apos;infos</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onDownload(item)}
-              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-white/25 bg-[#17171d]/90 px-4 py-2 text-[0.86rem] font-semibold text-white transition-colors hover:border-white/50"
+              className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-lg border border-white/25 bg-[#17171d]/85 px-4 py-2 text-[0.86rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/50"
             >
               <span>⬇</span>
               <span>Télécharger</span>
@@ -183,9 +193,9 @@ export function HeroCarousel({
             <button
               type="button"
               onClick={() => onToggleSave(item.id)}
-              className={`inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg border px-4 py-2 text-[0.86rem] font-semibold transition-colors ${
+              className={`inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg border px-4 py-2 text-[0.86rem] font-semibold backdrop-blur-sm transition-colors ${
                 isSaved
-                  ? "border-[#e50914]/70 bg-[#e50914]/20 text-white"
+                  ? "border-[#e50914]/70 bg-[#e50914]/25 text-white"
                   : "border-white/20 bg-black/55 text-zinc-100 hover:border-white/45"
               }`}
             >

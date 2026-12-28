@@ -134,14 +134,23 @@ let dlDataPromise: Promise<DlDataPack> | null = null;
 export function loadDlData(): Promise<DlDataPack> {
   if (dlDataCache) return Promise.resolve(dlDataCache);
   if (dlDataPromise) return dlDataPromise;
-  dlDataPromise = fetch("/dl-data.json", { cache: "force-cache" })
-    .then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<DlDataPack>;
-    })
-    .then((data) => {
-      dlDataCache = { dl: data.dl ?? {}, imdb: data.imdb ?? {} };
-      return dlDataCache;
+
+  const attempt = async (url: string): Promise<DlDataPack> => {
+    const res = await fetch(url, { cache: "default" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const ct = res.headers.get("content-type") ?? "";
+    if (ct && !ct.includes("json") && !ct.includes("text/plain")) {
+      throw new Error("Format invalide");
+    }
+    const data = (await res.json()) as DlDataPack;
+    return { dl: data?.dl ?? {}, imdb: data?.imdb ?? {} };
+  };
+
+  dlDataPromise = attempt("/dl-data.json")
+    .catch(() => attempt(`/dl-data.json?r=${Date.now()}`))
+    .then((pack) => {
+      dlDataCache = pack;
+      return pack;
     })
     .catch((err) => {
       dlDataPromise = null;

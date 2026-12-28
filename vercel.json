@@ -6,7 +6,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!dl-data\\.json|assets/|icon-.*\\.png).*)",
       "destination": "/index.html"
     }
   ]
