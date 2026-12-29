@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Volume2 } from "lucide-react";
 
 interface IntroSplashProps {
   onDone: () => void;
@@ -9,7 +8,6 @@ const INTRO_AUDIO_SRC = "/assets/intro.mp3";
 
 export function IntroSplash({ onDone }: IntroSplashProps) {
   const [phase, setPhase] = useState<"enter" | "exit">("enter");
-  const [needsTapForSound, setNeedsTapForSound] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playedRef = useRef(false);
   const timersRef = useRef<number[]>([]);
@@ -30,41 +28,33 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
     [onDone]
   );
 
-  const playIntroAudio = useCallback(
-    (fromTap = false) => {
-      try {
-        let audio = audioRef.current;
-        if (!audio) {
-          audio = new Audio(INTRO_AUDIO_SRC);
-          audio.preload = "auto";
-          audio.volume = 1;
-          audioRef.current = audio;
-        }
-        audio.currentTime = 0;
-        const promise = audio.play();
-        if (promise && typeof promise.then === "function") {
-          promise
-            .then(() => {
-              playedRef.current = true;
-              setNeedsTapForSound(false);
-              if (fromTap) {
-                setPhase("enter");
-                scheduleExit(2900, 3400);
-              }
-            })
-            .catch(() => {
-              setNeedsTapForSound(true);
-            });
-        } else {
-          playedRef.current = true;
-          setNeedsTapForSound(false);
-        }
-      } catch {
-        setNeedsTapForSound(true);
+  const playIntroAudio = useCallback(() => {
+    if (playedRef.current) return;
+    try {
+      let audio = audioRef.current;
+      if (!audio) {
+        audio = new Audio(INTRO_AUDIO_SRC);
+        audio.preload = "auto";
+        audio.volume = 1;
+        audioRef.current = audio;
       }
-    },
-    [scheduleExit]
-  );
+      audio.currentTime = 0;
+      const promise = audio.play();
+      if (promise && typeof promise.then === "function") {
+        promise
+          .then(() => {
+            playedRef.current = true;
+          })
+          .catch(() => {
+            // Browser blocked cold unmuted autoplay; silent fallback listener will retry on first gesture
+          });
+      } else {
+        playedRef.current = true;
+      }
+    } catch {
+      // ignore audio errors
+    }
+  }, []);
 
   useEffect(() => {
     const prefersReduced =
@@ -72,21 +62,35 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
     if (!prefersReduced) {
-      playIntroAudio(false);
+      playIntroAudio();
     }
+
+    // If the browser blocks unmuted autoplay on first cold visit, trigger silently on first user interaction
+    const onFirstGesture = () => {
+      if (!playedRef.current && !prefersReduced) {
+        playIntroAudio();
+      }
+      window.removeEventListener("pointerdown", onFirstGesture, true);
+      window.removeEventListener("touchstart", onFirstGesture, true);
+      window.removeEventListener("keydown", onFirstGesture, true);
+    };
+
+    window.addEventListener("pointerdown", onFirstGesture, true);
+    window.addEventListener("touchstart", onFirstGesture, true);
+    window.addEventListener("keydown", onFirstGesture, true);
 
     scheduleExit(prefersReduced ? 500 : 2800, prefersReduced ? 750 : 3300);
 
     return () => {
       clearTimers();
+      window.removeEventListener("pointerdown", onFirstGesture, true);
+      window.removeEventListener("touchstart", onFirstGesture, true);
+      window.removeEventListener("keydown", onFirstGesture, true);
     };
   }, [playIntroAudio, scheduleExit]);
 
   return (
     <div
-      onClick={() => {
-        if (!playedRef.current) playIntroAudio(true);
-      }}
       aria-hidden="true"
       className={`intro-splash fixed inset-0 z-[12000] flex items-center justify-center overflow-hidden bg-[#050507] ${
         phase === "exit" ? "intro-splash-exit" : ""
@@ -133,21 +137,6 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
           <div className="intro-bar mt-4 h-[2px] w-full max-w-[260px] rounded-full" />
         </div>
       </div>
-
-      {/* Subtle tap-for-sound button shown only when browser blocks cold autoplay */}
-      {needsTapForSound && phase === "enter" && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            playIntroAudio(true);
-          }}
-          className="absolute bottom-8 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[0.76rem] font-semibold text-white/90 backdrop-blur-md transition-colors hover:bg-white/20"
-        >
-          <Volume2 className="h-4 w-4 text-[#e50914]" />
-          <span>Activer le son</span>
-        </button>
-      )}
     </div>
   );
 }
