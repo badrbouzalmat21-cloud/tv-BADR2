@@ -18,7 +18,7 @@ import {
 } from "../utils/watchProgress";
 import { BrandLogo } from "./BrandLogo";
 
-const AUTO_FAILOVER_SECONDS = 10;
+const AUTO_FAILOVER_SECONDS = 20;
 
 interface TheaterPlayerProps {
   item: CatalogItem | null;
@@ -142,6 +142,11 @@ export function TheaterPlayer({
   const [countdown, setCountdown] = useState<number>(AUTO_FAILOVER_SECONDS);
   const [watchdogStopped, setWatchdogStopped] = useState(false);
   const [failoverExhausted, setFailoverExhausted] = useState(false);
+  const [pendingNextServer, setPendingNextServer] = useState<{
+    id: string;
+    label: string;
+    reason: "slow" | "error";
+  } | null>(null);
   const blockedCount = useBlockedCount();
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
@@ -175,18 +180,50 @@ export function TheaterPlayer({
     setEpisodesOpen(false);
   }, [item?.id, item?.type]);
 
-  // Advance to the next untried 1Flow server
+  // Find the next untried 1Flow server candidate without switching automatically
+  const findNextFlowCandidate = useCallback(() => {
+    const currentIdx = FLOW_PROVIDERS.findIndex((p) => p.id === activeFlowServer);
+    const startIdx = currentIdx >= 0 ? currentIdx : 0;
+    const tried = triedServersRef.current;
+    for (let step = 1; step <= FLOW_PROVIDERS.length; step++) {
+      const candidate = FLOW_PROVIDERS[(startIdx + step) % FLOW_PROVIDERS.length];
+      if (candidate && candidate.id !== activeFlowServer && !tried.has(candidate.id)) {
+        return candidate;
+      }
+    }
+    return null;
+  }, [activeFlowServer]);
+
+  // Ask user permission before switching servers (never silently skip)
+  const requestSwitchPermission = useCallback(
+    (reason: "slow" | "error") => {
+      const candidate = findNextFlowCandidate();
+      if (!candidate) {
+        setFailoverExhausted(true);
+        setWatchdogStopped(true);
+        setPendingNextServer(null);
+        return;
+      }
+      setWatchdogStopped(true);
+      setPendingNextServer({ id: candidate.id, label: candidate.label, reason });
+    },
+    [findNextFlowCandidate]
+  );
+
+  // Switch immediately when user clicks a button
   const switchToNextFlowServer = useCallback(
     (manual = false) => {
+      setPendingNextServer(null);
       if (manual) {
         triedServersRef.current.clear();
         setFailoverExhausted(false);
+      } else {
+        triedServersRef.current.add(activeFlowServer);
       }
       const currentIdx = FLOW_PROVIDERS.findIndex((p) => p.id === activeFlowServer);
       const startIdx = currentIdx >= 0 ? currentIdx : 0;
 
       if (!manual) {
-        triedServersRef.current.add(activeFlowServer);
         for (let step = 1; step <= FLOW_PROVIDERS.length; step++) {
           const candidate = FLOW_PROVIDERS[(startIdx + step) % FLOW_PROVIDERS.length];
           if (candidate && !triedServersRef.current.has(candidate.id)) {
@@ -218,6 +255,7 @@ export function TheaterPlayer({
     lastReportedRef.current = 0;
     setFailoverExhausted(false);
     setWatchdogStopped(false);
+    setPendingNextServer(null);
     setCountdown(AUTO_FAILOVER_SECONDS);
     if (item && onProgressUpdate) {
       onProgressUpdate(item, 0.06, season, episode);
@@ -249,18 +287,19 @@ export function TheaterPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [titleKey]);
 
-  // Reset spinner + start fresh 10s watchdog when iframe source changes
+  // Reset spinner + start fresh 20s check when iframe source changes
   useEffect(() => {
     if (!item) return;
     setFrameLoaded(false);
     setWatchdogStopped(false);
+    setPendingNextServer(null);
     setCountdown(AUTO_FAILOVER_SECONDS);
     // Safety spinner timeout so a slow cross-origin onLoad never hides video
     const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 3500);
     return () => window.clearTimeout(spinnerTimer);
   }, [iframeKey, item]);
 
-  // 10-second Auto-Failover Watchdog for Source 1 · 1Flow
+  // 20-second Watchdog for Source 1 · 1Flow — asks permission instead of auto-skipping
   useEffect(() => {
     if (
       !item ||
@@ -268,6 +307,7 @@ export function TheaterPlayer({
       !autoFailover ||
       watchdogStopped ||
       failoverExhausted ||
+      pendingNextServer ||
       episodesOpen
     ) {
       return;
@@ -277,7 +317,7 @@ export function TheaterPlayer({
       setCountdown((prev) => {
         if (prev <= 1) {
           window.clearInterval(tick);
-          switchToNextFlowServer(false);
+          requestSwitchPermission("slow");
           return AUTO_FAILOVER_SECONDS;
         }
         return prev - 1;
@@ -291,9 +331,10 @@ export function TheaterPlayer({
     autoFailover,
     watchdogStopped,
     failoverExhausted,
+    pendingNextServer,
     episodesOpen,
     iframeKey,
-    switchToNextFlowServer,
+    requestSwitchPermission,
   ]);
 
   // Listen for iframe playback confirmation, real watch progress, or fatal error postMessages
@@ -324,10 +365,13 @@ export function TheaterPlayer({
         text.includes('"event":"playing"') ||
         text.includes('"event":"timeupdate"') ||
         text.includes('"event":"loadeddata"') ||
-        text.includes('"event":"canplay"')
+        text.includes('"event":"canplay"') ||
+        text.includes('"event":"durationchange"') ||
+        ratio !== null
       ) {
         setFrameLoaded(true);
         setWatchdogStopped(true);
+        setPendingNextServer(null);
         setFailoverExhausted(false);
         return;
       }
@@ -341,15 +385,16 @@ export function TheaterPlayer({
           text.includes("source_error") ||
           text.includes("video_error"))
       ) {
-        switchToNextFlowServer(false);
+        requestSwitchPermission("error");
       }
     };
 
-    // If user clicks inside the video iframe, window loses focus to the iframe -> stop auto-failover
+    // If user clicks inside the video iframe, window loses focus to the iframe -> assume player is active & cancel skip prompt
     const onBlur = () => {
       window.setTimeout(() => {
         if (iframeRef.current && document.activeElement === iframeRef.current) {
           setWatchdogStopped(true);
+          setPendingNextServer(null);
         }
       }, 80);
     };
@@ -368,7 +413,7 @@ export function TheaterPlayer({
     autoFailover,
     failoverExhausted,
     onProgressUpdate,
-    switchToNextFlowServer,
+    requestSwitchPermission,
   ]);
 
   useEffect(() => {
@@ -556,7 +601,7 @@ export function TheaterPlayer({
           onLoad={() => setFrameLoaded(true)}
           onError={() => {
             if (activeProvider === "p2" && autoFailover && !failoverExhausted) {
-              switchToNextFlowServer(false);
+              requestSwitchPermission("error");
             }
           }}
           className="absolute inset-0 z-10 block h-full w-full border-0 bg-black"
@@ -565,6 +610,44 @@ export function TheaterPlayer({
           referrerPolicy="no-referrer"
           {...(useSandbox ? { sandbox: SANDBOX_FLAGS } : {})}
         />
+
+        {/* Permission prompt after 20s or server error — never skips without user click */}
+        {pendingNextServer && activeProvider === "p2" && !episodesOpen && (
+          <div
+            role="alert"
+            className="absolute bottom-3 left-1/2 z-30 flex w-[min(94%,540px)] -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/20 bg-[#101016]/95 px-4 py-2.5 shadow-2xl shadow-black/85 backdrop-blur-md sm:flex-nowrap"
+          >
+            <div className="min-w-0 flex-1 text-[0.78rem] leading-snug text-zinc-100">
+              <strong className="font-bold text-white">
+                {pendingNextServer.reason === "error"
+                  ? "Erreur détectée sur ce serveur."
+                  : "Aucun signal de lecture après 20s."}
+              </strong>{" "}
+              <span className="text-zinc-300">
+                Passer à <strong className="text-white">{pendingNextServer.label}</strong> ?
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => switchToNextFlowServer(false)}
+                className="cursor-pointer whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-3 py-1.5 text-[0.76rem] font-bold text-white transition-colors hover:bg-[#c90812]"
+              >
+                Passer à {pendingNextServer.label}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingNextServer(null);
+                  setWatchdogStopped(true);
+                }}
+                className="cursor-pointer whitespace-nowrap rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-[0.75rem] font-semibold text-zinc-200 transition-colors hover:border-white/40 hover:text-white"
+              >
+                Rester ici
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Luxury Slide-Over Episodes Drawer (TV Series) */}
         {isTv && episodesOpen && (
@@ -751,12 +834,15 @@ export function TheaterPlayer({
                   if (next) {
                     setWatchdogStopped(false);
                     setFailoverExhausted(false);
+                    setPendingNextServer(null);
                     setCountdown(AUTO_FAILOVER_SECONDS);
+                  } else {
+                    setPendingNextServer(null);
                   }
                   return next;
                 });
               }}
-              title="Bascule automatiquement vers le serveur 1Flow suivant après 10s si non démarré"
+              title="Après 20s sans signal de lecture, propose de changer de serveur (ne saute jamais sans votre clic)"
               className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
                 autoFailover
                   ? "border-sky-500/55 bg-sky-950/45 text-sky-200 hover:border-sky-400"
@@ -765,7 +851,7 @@ export function TheaterPlayer({
             >
               <RefreshCw
                 className={`h-3 w-3 shrink-0 ${
-                  autoFailover && !watchdogStopped && !failoverExhausted
+                  autoFailover && !watchdogStopped && !failoverExhausted && !pendingNextServer
                     ? "animate-spin"
                     : ""
                 }`}
@@ -773,12 +859,14 @@ export function TheaterPlayer({
               />
               <span className="tabular-nums">
                 {!autoFailover
-                  ? "Auto 10s OFF"
+                  ? "Alerte 20s OFF"
                   : failoverExhausted
                     ? "Tous testés"
-                    : watchdogStopped
-                      ? "Auto 10s ON"
-                      : `Auto · ${countdown}s`}
+                    : pendingNextServer
+                      ? "En attente…"
+                      : watchdogStopped
+                        ? "Alerte 20s ON"
+                        : `Check · ${countdown}s`}
               </span>
             </button>
           )}

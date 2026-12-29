@@ -38,16 +38,10 @@ import {
   upsertWatchProgress,
   type WatchProgressMap,
 } from "./utils/watchProgress";
-import {
-  fetchMoreFromFlow,
-  loadExtraCatalog,
-  loadSavedExtraItems,
-  persistSavedExtraItems,
-  searchLiveFlow,
-} from "./utils/liveCatalog";
+import { loadExtraCatalog } from "./utils/liveCatalog";
 
 type NavKey = "all" | "movie" | "tv" | "saved";
-const GRID_PAGE_SIZE = 50;
+const GRID_PAGE_SIZE = 40;
 const ROW_MAX_ITEMS = 28;
 
 function getPageNumbers(current: number, total: number): (number | "...")[] {
@@ -110,17 +104,7 @@ export default function App() {
   const [watchlist, setWatchlist] = useState<string[]>(() =>
     getSavedArray(WATCHLIST_KEY)
   );
-  const [savedExtraMap, setSavedExtraMap] = useState<Record<string, CatalogItem>>(() =>
-    loadSavedExtraItems()
-  );
   const [extraCatalog, setExtraCatalog] = useState<CatalogItem[]>([]);
-  const [liveCatalog, setLiveCatalog] = useState<CatalogItem[]>([]);
-  const [liveSkipMovie, setLiveSkipMovie] = useState<number>(2500);
-  const [liveSkipTv, setLiveSkipTv] = useState<number>(2500);
-  const [liveLoadingMore, setLiveLoadingMore] = useState<boolean>(false);
-  const [liveExhausted, setLiveExhausted] = useState<boolean>(false);
-  const [liveSearchItems, setLiveSearchItems] = useState<CatalogItem[]>([]);
-  const [liveSearchLoading, setLiveSearchLoading] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [adBlockOpen, setAdBlockOpen] = useState<boolean>(false);
 
@@ -163,7 +147,7 @@ export default function App() {
     return installPopupGuard();
   }, []);
 
-  // Lazy load full expanded catalog (5,400+ movies & series) after initial render
+  // Load curated top famous released catalog (832 extra titles => 1,063 total)
   useEffect(() => {
     let cancelled = false;
     loadExtraCatalog().then((items) => {
@@ -175,11 +159,6 @@ export default function App() {
       cancelled = true;
     };
   }, []);
-
-  // Persist saved extra/live items so Ma liste survives page reload
-  useEffect(() => {
-    persistSavedExtraItems(savedExtraMap);
-  }, [savedExtraMap]);
 
   // Reset grid pagination when switching filters/nav/search
   useEffect(() => {
@@ -193,16 +172,8 @@ export default function App() {
       const k = `${it.type}:${it.id}`;
       if (!map.has(k)) map.set(k, it);
     }
-    for (const it of liveCatalog) {
-      const k = `${it.type}:${it.id}`;
-      if (!map.has(k)) map.set(k, it);
-    }
-    for (const it of Object.values(savedExtraMap)) {
-      const k = `${it.type}:${it.id}`;
-      if (!map.has(k)) map.set(k, it);
-    }
     return Array.from(map.values());
-  }, [extraCatalog, liveCatalog, savedExtraMap]);
+  }, [extraCatalog]);
 
   const byKey = useMemo(() => {
     const map = new Map<string, CatalogItem>();
@@ -211,40 +182,6 @@ export default function App() {
     }
     return map;
   }, [allCatalogItems]);
-
-  const allKeysSet = useMemo(() => new Set(byKey.keys()), [byKey]);
-  const allKeysRef = useRef<Set<string>>(allKeysSet);
-  allKeysRef.current = allKeysSet;
-
-  // Live universal 1Flow/Cinemeta search (debounced) so ANY movie or series can be found
-  useEffect(() => {
-    const q = searchQuery.trim();
-    if (q.length < 2) {
-      setLiveSearchItems([]);
-      setLiveSearchLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setLiveSearchLoading(true);
-    const timer = window.setTimeout(() => {
-      searchLiveFlow(q, allKeysRef.current, controller.signal)
-        .then((items) => {
-          if (!controller.signal.aborted) {
-            setLiveSearchItems(items);
-            setLiveSearchLoading(false);
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) {
-            setLiveSearchLoading(false);
-          }
-        });
-    }, 350);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchQuery]);
 
   const top10Set = useMemo(() => new Set(TOP_KEYS), []);
   const heroSet = useMemo(() => new Set(HERO_KEYS), []);
@@ -347,7 +284,7 @@ export default function App() {
 
   const filteredGridItems = useMemo(() => {
     const q = searchQuery.trim();
-    const local = scopedItems
+    return scopedItems
       .filter((item) => {
         if (activeGenre !== "Tout" && item.genre !== activeGenre) return false;
         if (!itemMatchesQuery(item, q)) return false;
@@ -361,19 +298,7 @@ export default function App() {
           rank2027Score(a, top10Set.has(aKey), heroSet.has(aKey));
         return diff !== 0 ? diff : b.year - a.year;
       });
-    if (!q || liveSearchItems.length === 0) return local;
-    const seen = new Set(local.map((it) => `${it.type}:${it.id}`));
-    const extraMatches = liveSearchItems.filter((it) => {
-      if (activeNav === "movie" && it.type !== "movie") return false;
-      if (activeNav === "tv" && it.type !== "tv") return false;
-      if (activeGenre !== "Tout" && it.genre !== activeGenre) return false;
-      const k = `${it.type}:${it.id}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-    return [...local, ...extraMatches];
-  }, [scopedItems, activeGenre, searchQuery, top10Set, heroSet, liveSearchItems, activeNav]);
+  }, [scopedItems, activeGenre, searchQuery, top10Set, heroSet]);
 
   const totalPages = Math.max(1, Math.ceil(filteredGridItems.length / GRID_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -492,42 +417,11 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [isSearching, activeGenre, navStack]);
 
-  const handleToggleSave = useCallback(
-    (id: string) => {
-      const isAdding = !watchlist.includes(id);
-      if (isAdding) {
-        const found =
-          allCatalogItems.find((it) => it.id === id) ??
-          liveSearchItems.find((it) => it.id === id);
-        if (found && !CATALOG.some((c) => c.id === found.id && c.type === found.type)) {
-          setSavedExtraMap((prev) => ({
-            ...prev,
-            [`${found.type}:${found.id}`]: found,
-          }));
-        }
-      }
-      setWatchlist((prev) =>
-        prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id]
-      );
-    },
-    [watchlist, allCatalogItems, liveSearchItems]
-  );
-
-  const handleLoadMoreFromFlow = useCallback(async () => {
-    if (liveLoadingMore || liveExhausted) return;
-    setLiveLoadingMore(true);
-    try {
-      const res = await fetchMoreFromFlow(liveSkipMovie, liveSkipTv, allKeysRef.current);
-      if (res.items.length > 0) {
-        setLiveCatalog((prev) => [...prev, ...res.items]);
-      }
-      setLiveSkipMovie(res.nextSkipMovie);
-      setLiveSkipTv(res.nextSkipTv);
-      if (res.exhausted) setLiveExhausted(true);
-    } finally {
-      setLiveLoadingMore(false);
-    }
-  }, [liveLoadingMore, liveExhausted, liveSkipMovie, liveSkipTv]);
+  const handleToggleSave = useCallback((id: string) => {
+    setWatchlist((prev) =>
+      prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id]
+    );
+  }, []);
 
   const handleProgressUpdate = useCallback(
     (item: CatalogItem, progress: number, season = 1, episode = 1) => {
@@ -907,17 +801,14 @@ export default function App() {
                 {filteredGridItems.length.toLocaleString("fr-FR")}{" "}
                 {filteredGridItems.length > 1 ? "titres" : "titre"}
                 {totalPages > 1 ? ` · Page ${safePage}/${totalPages}` : ""}
-                {liveSearchLoading ? " · recherche…" : ""}
               </span>
             </div>
 
             {filteredGridItems.length === 0 ? (
               <p className="py-12 text-center text-[0.9rem] text-zinc-400">
-                {liveSearchLoading
-                  ? "Recherche dans tout le catalogue 1Flow…"
-                  : activeNav === "saved"
-                    ? "Votre liste est vide. Cliquez sur + sur un titre pour l'ajouter."
-                    : "Aucun titre trouvé."}
+                {activeNav === "saved"
+                  ? "Votre liste est vide. Cliquez sur + sur un titre pour l'ajouter."
+                  : "Aucun titre trouvé."}
               </p>
             ) : (
               <>
@@ -949,76 +840,57 @@ export default function App() {
                 </div>
 
                 {/* Numbered Pages Pagination */}
-                {(totalPages > 1 ||
-                  (!isSearching && activeNav !== "saved" && !liveExhausted && safePage === totalPages)) && (
+                {totalPages > 1 && (
                   <nav
                     aria-label="Pagination"
                     className="mt-8 flex flex-wrap items-center justify-center gap-1.5"
                   >
-                    {totalPages > 1 && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={safePage <= 1}
-                          onClick={() => goToPage(safePage - 1)}
-                          aria-label="Page précédente"
-                          className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-[#16161d] px-2.5 text-[0.8rem] font-semibold text-zinc-200 transition-colors hover:border-white/40 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <ChevronLeft className="h-4 w-4" />
-                          <span className="hidden sm:inline">Préc.</span>
-                        </button>
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => goToPage(safePage - 1)}
+                      aria-label="Page précédente"
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-[#16161d] px-2.5 text-[0.8rem] font-semibold text-zinc-200 transition-colors hover:border-white/40 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span className="hidden sm:inline">Préc.</span>
+                    </button>
 
-                        {getPageNumbers(safePage, totalPages).map((entry, idx) =>
-                          entry === "..." ? (
-                            <span
-                              key={`dots-${idx}`}
-                              className="px-1.5 text-[0.82rem] text-zinc-500"
-                            >
-                              …
-                            </span>
-                          ) : (
-                            <button
-                              key={entry}
-                              type="button"
-                              onClick={() => goToPage(entry)}
-                              aria-current={entry === safePage ? "page" : undefined}
-                              className={`h-9 min-w-[36px] cursor-pointer rounded-md border px-2 text-[0.8rem] font-bold tabular-nums transition-colors ${
-                                entry === safePage
-                                  ? "border-[#e50914] bg-[#e50914] text-white"
-                                  : "border-white/12 bg-[#14141b] text-zinc-300 hover:border-white/35 hover:text-white"
-                              }`}
-                            >
-                              {entry}
-                            </button>
-                          )
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={safePage >= totalPages}
-                          onClick={() => goToPage(safePage + 1)}
-                          aria-label="Page suivante"
-                          className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-[#16161d] px-2.5 text-[0.8rem] font-semibold text-zinc-200 transition-colors hover:border-white/40 disabled:cursor-not-allowed disabled:opacity-40"
+                    {getPageNumbers(safePage, totalPages).map((entry, idx) =>
+                      entry === "..." ? (
+                        <span
+                          key={`dots-${idx}`}
+                          className="px-1.5 text-[0.82rem] text-zinc-500"
                         >
-                          <span className="hidden sm:inline">Suiv.</span>
-                          <ChevronRight className="h-4 w-4" />
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={entry}
+                          type="button"
+                          onClick={() => goToPage(entry)}
+                          aria-current={entry === safePage ? "page" : undefined}
+                          className={`h-9 min-w-[36px] cursor-pointer rounded-md border px-2 text-[0.8rem] font-bold tabular-nums transition-colors ${
+                            entry === safePage
+                              ? "border-[#e50914] bg-[#e50914] text-white"
+                              : "border-white/12 bg-[#14141b] text-zinc-300 hover:border-white/35 hover:text-white"
+                          }`}
+                        >
+                          {entry}
                         </button>
-                      </>
+                      )
                     )}
 
-                    {!isSearching &&
-                      activeNav !== "saved" &&
-                      !liveExhausted &&
-                      safePage === totalPages && (
-                        <button
-                          type="button"
-                          disabled={liveLoadingMore}
-                          onClick={handleLoadMoreFromFlow}
-                          className="ml-2 h-9 cursor-pointer rounded-md border border-[#e50914]/50 bg-[#e50914]/15 px-3 text-[0.78rem] font-bold text-white transition-colors hover:bg-[#e50914] disabled:cursor-wait disabled:opacity-60"
-                        >
-                          {liveLoadingMore ? "Chargement…" : "+ Suite 1Flow"}
-                        </button>
-                      )}
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => goToPage(safePage + 1)}
+                      aria-label="Page suivante"
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-md border border-white/15 bg-[#16161d] px-2.5 text-[0.8rem] font-semibold text-zinc-200 transition-colors hover:border-white/40 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span className="hidden sm:inline">Suiv.</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
                   </nav>
                 )}
               </>
