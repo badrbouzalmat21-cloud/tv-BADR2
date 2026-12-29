@@ -474,6 +474,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0b0b0e] text-[#f4f4f5]">
+      <div className={playingItem ? "invisible pointer-events-none" : ""}>
       {/* Top owner / credit bar */}
       <div className="border-b border-[#18181f] bg-[#07070a] text-[0.7rem] text-zinc-400 sm:text-[0.72rem]">
         <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-center gap-x-4 gap-y-1 py-1.5 text-center sm:grid sm:grid-cols-3 sm:text-left">
@@ -982,6 +983,7 @@ export default function App() {
           </div>
         </div>
       </footer>
+      </div>
 
       {/* Full-Screen Theater Overlay */}
       <TheaterPlayer
@@ -1015,26 +1017,28 @@ export default function App() {
       />
 
       {/* Full Info Page (all films & series) */}
-      <DetailsPage
-        item={detailsItem}
-        allItems={allCatalogItems}
-        watchlist={watchlist}
-        top10Keys={top10Set}
-        progressMap={watchProgress}
-        onClose={() => setDetailsItem(null)}
-        onPlay={handlePlay}
-        onSelectItem={handleOpenInfo}
-        onToggleSave={handleToggleSave}
-        onDownload={handleOpenDownload}
-        onSearchActor={(actor) => {
-          setDetailsItem(null);
-          setActiveNav("all");
-          setActiveGenre("Tout");
-          setSearchQuery(actor);
-          setSearchOpen(true);
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}
-      />
+      <div className={playingItem ? "invisible pointer-events-none" : ""}>
+        <DetailsPage
+          item={detailsItem}
+          allItems={allCatalogItems}
+          watchlist={watchlist}
+          top10Keys={top10Set}
+          progressMap={watchProgress}
+          onClose={() => setDetailsItem(null)}
+          onPlay={handlePlay}
+          onSelectItem={handleOpenInfo}
+          onToggleSave={handleToggleSave}
+          onDownload={handleOpenDownload}
+          onSearchActor={(actor) => {
+            setDetailsItem(null);
+            setActiveNav("all");
+            setActiveGenre("Tout");
+            setSearchQuery(actor);
+            setSearchOpen(true);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
+      </div>
 
       {/* Free Ad-Blocker Extension Modal */}
       <AdBlockSheet open={adBlockOpen} onClose={() => setAdBlockOpen(false)} />

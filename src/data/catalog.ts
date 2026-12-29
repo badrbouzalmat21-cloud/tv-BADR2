@@ -75,8 +75,8 @@ export const FLOW_PROVIDERS: FlowProvider[] = [
   {
     "id": "MAIN_1",
     "label": "Main 1",
-    "movie": "https://vidy.st/movie/{id}?color=FF0000&overlay=true",
-    "tv": "https://vidy.st/tv/{id}/{s}/{e}?color=FF0000&episodeSelector=false&nextEpisode=false&autoplayNextEpisode=false&overlay=true"
+    "movie": "https://www.vidy.st/movie/{id}?color=FF0000&overlay=true",
+    "tv": "https://www.vidy.st/tv/{id}/{s}/{e}?color=FF0000&episodeSelector=false&nextEpisode=false&autoplayNextEpisode=false&overlay=true"
   },
   {
     "id": "MAIN_2",
@@ -87,8 +87,8 @@ export const FLOW_PROVIDERS: FlowProvider[] = [
   {
     "id": "MAIN_3",
     "label": "Main 3",
-    "movie": "https://vidfast.pro/movie/{id}?autoPlay=true&title=true&poster=true&theme=FF0000",
-    "tv": "https://vidfast.pro/tv/{id}/{s}/{e}?autoPlay=true&title=true&poster=true&theme=FF0000&nextButton=false&autoNext=false"
+    "movie": "https://vidfast.vc/movie/{id}?autoPlay=true&title=true&poster=true&theme=FF0000",
+    "tv": "https://vidfast.vc/tv/{id}/{s}/{e}?autoPlay=true&title=true&poster=true&theme=FF0000&nextButton=false&autoNext=false"
   },
   {
     "id": "MAIN_4",

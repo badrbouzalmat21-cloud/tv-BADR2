@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Info } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { fallbackGradient } from "../utils/stream";
@@ -18,7 +18,7 @@ interface LandscapeCardProps {
   onDownload: (item: CatalogItem) => void;
 }
 
-export function LandscapeCard({
+export const LandscapeCard = memo(function LandscapeCard({
   item,
   isTop10,
   isRecent,
@@ -297,4 +297,4 @@ export function LandscapeCard({
       </div>
     </article>
   );
-}
+});

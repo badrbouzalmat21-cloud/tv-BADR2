@@ -71,6 +71,15 @@ export function upsertWatchProgress(
     const epKey = `${season}:${episode}`;
     const prevEp = existing?.episodes?.[epKey] ?? 0;
     const nextEpProgress = Math.max(prevEp, clamped);
+    if (
+      existing &&
+      prevEp === nextEpProgress &&
+      existing.progress === nextEpProgress &&
+      existing.season === season &&
+      existing.episode === episode
+    ) {
+      return currentMap;
+    }
     const episodes = {
       ...(existing?.episodes ?? {}),
       [epKey]: nextEpProgress,
@@ -90,6 +99,9 @@ export function upsertWatchProgress(
   }
 
   const nextProgress = Math.max(existing?.progress ?? 0, clamped);
+  if (existing && existing.progress === nextProgress) {
+    return currentMap;
+  }
   const nextEntry: WatchProgressEntry = {
     id,
     type,

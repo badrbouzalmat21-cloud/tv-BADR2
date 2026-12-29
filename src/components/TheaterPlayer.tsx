@@ -102,6 +102,126 @@ function extractProgressRatio(raw: unknown): number | null {
   return null;
 }
 
+function extractMessageEventText(raw: unknown): string {
+  if (typeof raw === "string") {
+    return raw.length > 512 ? raw.slice(0, 512).toLowerCase() : raw.toLowerCase();
+  }
+  if (!raw || typeof raw !== "object") return "";
+  const obj = raw as Record<string, unknown>;
+  const direct = obj.event ?? obj.type ?? obj.action ?? obj.status;
+  if (typeof direct === "string") return `"event":"${direct.toLowerCase()}"`;
+  const data = obj.data;
+  if (data && typeof data === "object") {
+    const inner = (data as Record<string, unknown>).event ?? (data as Record<string, unknown>).type;
+    if (typeof inner === "string") return `"event":"${inner.toLowerCase()}"`;
+  }
+  try {
+    const serialized = JSON.stringify(raw);
+    return serialized && serialized.length <= 512 ? serialized.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
+interface WatchdogButtonProps {
+  active: boolean;
+  autoFailover: boolean;
+  watchdogStopped: boolean;
+  failoverExhausted: boolean;
+  hasPendingPrompt: boolean;
+  episodesOpen: boolean;
+  resetToken: string;
+  onTimeout: () => void;
+  onToggle: () => void;
+}
+
+function WatchdogButton({
+  active,
+  autoFailover,
+  watchdogStopped,
+  failoverExhausted,
+  hasPendingPrompt,
+  episodesOpen,
+  resetToken,
+  onTimeout,
+  onToggle,
+}: WatchdogButtonProps) {
+  const [countdown, setCountdown] = useState<number>(AUTO_FAILOVER_SECONDS);
+  const onTimeoutRef = useRef(onTimeout);
+  onTimeoutRef.current = onTimeout;
+
+  useEffect(() => {
+    setCountdown(AUTO_FAILOVER_SECONDS);
+  }, [resetToken, autoFailover, watchdogStopped]);
+
+  useEffect(() => {
+    if (
+      !active ||
+      !autoFailover ||
+      watchdogStopped ||
+      failoverExhausted ||
+      hasPendingPrompt ||
+      episodesOpen
+    ) {
+      return;
+    }
+
+    const tick = window.setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(tick);
+          onTimeoutRef.current();
+          return AUTO_FAILOVER_SECONDS;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(tick);
+  }, [
+    active,
+    autoFailover,
+    watchdogStopped,
+    failoverExhausted,
+    hasPendingPrompt,
+    episodesOpen,
+    resetToken,
+  ]);
+
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title="Après 20s sans signal de lecture, propose de changer de serveur (ne saute jamais sans votre clic)"
+      className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
+        autoFailover
+          ? "border-sky-500/55 bg-sky-950/45 text-sky-200 hover:border-sky-400"
+          : "border-[#30303b] bg-[#17171d] text-zinc-400 hover:border-zinc-500"
+      }`}
+    >
+      <RefreshCw
+        className={`h-3 w-3 shrink-0 ${
+          autoFailover && !watchdogStopped && !failoverExhausted && !hasPendingPrompt
+            ? "animate-spin"
+            : ""
+        }`}
+        style={{ animationDuration: "3s" }}
+      />
+      <span className="tabular-nums">
+        {!autoFailover
+          ? "Alerte 20s OFF"
+          : failoverExhausted
+            ? "Tous testés"
+            : hasPendingPrompt
+              ? "En attente…"
+              : watchdogStopped
+                ? "Alerte 20s ON"
+                : `Check · ${countdown}s`}
+      </span>
+    </button>
+  );
+}
+
 export function TheaterPlayer({
   item,
   season,
@@ -139,9 +259,9 @@ export function TheaterPlayer({
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [drawerSeason, setDrawerSeason] = useState(season);
   const [autoFailover, setAutoFailover] = useState(true);
-  const [countdown, setCountdown] = useState<number>(AUTO_FAILOVER_SECONDS);
   const [watchdogStopped, setWatchdogStopped] = useState(false);
   const [failoverExhausted, setFailoverExhausted] = useState(false);
+  const [watchdogResetTick, setWatchdogResetTick] = useState(0);
   const [pendingNextServer, setPendingNextServer] = useState<{
     id: string;
     label: string;
@@ -248,6 +368,7 @@ export function TheaterPlayer({
 
   // Reset tried servers & progress tracking whenever the selected title/episode changes
   const titleKey = item ? `${item.type}:${item.id}:${season}:${episode}` : "";
+  const prevTitleKeyRef = useRef<string>("");
   useEffect(() => {
     triedServersRef.current.clear();
     receivedRealProgressRef.current = false;
@@ -256,9 +377,16 @@ export function TheaterPlayer({
     setFailoverExhausted(false);
     setWatchdogStopped(false);
     setPendingNextServer(null);
-    setCountdown(AUTO_FAILOVER_SECONDS);
-    if (item && onProgressUpdate) {
-      onProgressUpdate(item, 0.06, season, episode);
+    setWatchdogResetTick((n) => n + 1);
+    const prevKey = prevTitleKeyRef.current;
+    prevTitleKeyRef.current = titleKey;
+    // Skip duplicate progress write when opening from App.handlePlay (which already saves 0.06)
+    if (item && onProgressUpdate && prevKey && prevKey !== titleKey) {
+      const prevBase = prevKey.split(":").slice(0, 2).join(":");
+      const nextBase = `${item.type}:${item.id}`;
+      if (prevBase === nextBase) {
+        onProgressUpdate(item, 0.06, season, episode);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [titleKey]);
@@ -287,55 +415,17 @@ export function TheaterPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [titleKey]);
 
-  // Reset spinner + start fresh 20s check when iframe source changes
+  // Reset spinner + start fresh 20s check only when iframe URL/sandbox actually changes
   useEffect(() => {
-    if (!item) return;
+    if (!iframeKey) return;
     setFrameLoaded(false);
     setWatchdogStopped(false);
     setPendingNextServer(null);
-    setCountdown(AUTO_FAILOVER_SECONDS);
-    // Safety spinner timeout so a slow cross-origin onLoad never hides video
-    const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 3500);
+    setWatchdogResetTick((n) => n + 1);
+    // Keep spinner brief so slow cross-origin onLoad never delays showing the player
+    const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 1200);
     return () => window.clearTimeout(spinnerTimer);
-  }, [iframeKey, item]);
-
-  // 20-second Watchdog for Source 1 · 1Flow — asks permission instead of auto-skipping
-  useEffect(() => {
-    if (
-      !item ||
-      activeProvider !== "p2" ||
-      !autoFailover ||
-      watchdogStopped ||
-      failoverExhausted ||
-      pendingNextServer ||
-      episodesOpen
-    ) {
-      return;
-    }
-
-    const tick = window.setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(tick);
-          requestSwitchPermission("slow");
-          return AUTO_FAILOVER_SECONDS;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => window.clearInterval(tick);
-  }, [
-    item,
-    activeProvider,
-    autoFailover,
-    watchdogStopped,
-    failoverExhausted,
-    pendingNextServer,
-    episodesOpen,
-    iframeKey,
-    requestSwitchPermission,
-  ]);
+  }, [iframeKey]);
 
   // Listen for iframe playback confirmation, real watch progress, or fatal error postMessages
   useEffect(() => {
@@ -355,10 +445,7 @@ export function TheaterPlayer({
         }
       }
 
-      const text =
-        typeof raw === "string"
-          ? raw.toLowerCase()
-          : JSON.stringify(raw).toLowerCase();
+      const text = extractMessageEventText(raw);
 
       if (
         text.includes('"event":"play"') ||
@@ -598,6 +685,7 @@ export function TheaterPlayer({
           key={iframeKey}
           src={playerUrl}
           title={item.title}
+          loading="eager"
           onLoad={() => setFrameLoaded(true)}
           onError={() => {
             if (activeProvider === "p2" && autoFailover && !failoverExhausted) {
@@ -826,49 +914,30 @@ export function TheaterPlayer({
           </span>
 
           {activeProvider === "p2" && (
-            <button
-              type="button"
-              onClick={() => {
+            <WatchdogButton
+              active={Boolean(item) && activeProvider === "p2"}
+              autoFailover={autoFailover}
+              watchdogStopped={watchdogStopped}
+              failoverExhausted={failoverExhausted}
+              hasPendingPrompt={Boolean(pendingNextServer)}
+              episodesOpen={episodesOpen}
+              resetToken={`${iframeKey}|${watchdogResetTick}`}
+              onTimeout={() => requestSwitchPermission("slow")}
+              onToggle={() => {
                 setAutoFailover((prev) => {
                   const next = !prev;
                   if (next) {
                     setWatchdogStopped(false);
                     setFailoverExhausted(false);
                     setPendingNextServer(null);
-                    setCountdown(AUTO_FAILOVER_SECONDS);
+                    setWatchdogResetTick((n) => n + 1);
                   } else {
                     setPendingNextServer(null);
                   }
                   return next;
                 });
               }}
-              title="Après 20s sans signal de lecture, propose de changer de serveur (ne saute jamais sans votre clic)"
-              className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
-                autoFailover
-                  ? "border-sky-500/55 bg-sky-950/45 text-sky-200 hover:border-sky-400"
-                  : "border-[#30303b] bg-[#17171d] text-zinc-400 hover:border-zinc-500"
-              }`}
-            >
-              <RefreshCw
-                className={`h-3 w-3 shrink-0 ${
-                  autoFailover && !watchdogStopped && !failoverExhausted && !pendingNextServer
-                    ? "animate-spin"
-                    : ""
-                }`}
-                style={{ animationDuration: "3s" }}
-              />
-              <span className="tabular-nums">
-                {!autoFailover
-                  ? "Alerte 20s OFF"
-                  : failoverExhausted
-                    ? "Tous testés"
-                    : pendingNextServer
-                      ? "En attente…"
-                      : watchdogStopped
-                        ? "Alerte 20s ON"
-                        : `Check · ${countdown}s`}
-              </span>
-            </button>
+            />
           )}
         </div>
 
@@ -888,7 +957,7 @@ export function TheaterPlayer({
                     triedServersRef.current.clear();
                     setFailoverExhausted(false);
                     setWatchdogStopped(false);
-                    setCountdown(AUTO_FAILOVER_SECONDS);
+                    setWatchdogResetTick((n) => n + 1);
                     onProviderChange("p2");
                     onFlowServerChange(srv.id);
                   }}
