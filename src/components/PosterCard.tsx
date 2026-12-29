@@ -80,7 +80,7 @@ export function PosterCard({
             e.stopPropagation();
             onDownload(item);
           }}
-          title="Télécharger (Direct / Magnet)"
+          title="Télécharger (1Flow / Magnet)"
           aria-label={`Télécharger ${item.title}`}
           className="absolute bottom-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-black/75 text-[0.82rem] font-bold text-white backdrop-blur-sm transition-colors hover:border-[#e50914] hover:bg-[#e50914]"
         >
