@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Search, ShieldCheck, X } from "lucide-react";
+import {
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Film,
+  Home,
+  Search,
+  ShieldCheck,
+  Tv,
+  X,
+} from "lucide-react";
 import { AdBlockSheet } from "./components/AdBlockSheet";
 import { BrandLogo } from "./components/BrandLogo";
 import { ContentRow } from "./components/ContentRow";
@@ -475,18 +486,18 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0b0b0e] text-[#f4f4f5]">
       <div className={playingItem ? "invisible pointer-events-none" : ""}>
-      {/* Top owner / credit bar */}
-      <div className="border-b border-[#18181f] bg-[#07070a] text-[0.7rem] text-zinc-400 sm:text-[0.72rem]">
-        <div className="mx-auto flex w-[min(1440px,96%)] flex-wrap items-center justify-center gap-x-4 gap-y-1 py-1.5 text-center sm:grid sm:grid-cols-3 sm:text-left">
+      {/* Top owner / credit bar — compact single line on mobile, 3-column on desktop */}
+      <div className="border-b border-white/[0.05] bg-[#07070a] text-[0.66rem] text-zinc-400 sm:text-[0.72rem]">
+        <div className="mx-auto flex w-[min(1440px,96%)] items-center justify-between gap-2 py-1 sm:grid sm:grid-cols-3 sm:py-1.5">
           <span className="whitespace-nowrap sm:justify-self-start">
-            <strong className="font-semibold text-white">© 2026 badr-tv</strong> · Tous
-            droits réservés
+            <strong className="font-semibold text-white">© 2026 badr-tv</strong>
+            <span className="hidden sm:inline"> · Tous droits réservés</span>
           </span>
           <a
             href="https://www.instagram.com/BouzalmatBadr/"
             target="_blank"
             rel="noopener noreferrer"
-            className="whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white sm:justify-self-center"
+            className="hidden whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white sm:inline sm:justify-self-center"
           >
             Instagram :{" "}
             <span className="font-semibold text-[#e50914] hover:underline">
@@ -498,24 +509,25 @@ export default function App() {
               type="button"
               onClick={() => setAdBlockOpen(true)}
               title="Anti-pub ON · Strict actif — cliquez pour installer une extension gratuite"
-              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[0.7rem] font-semibold text-emerald-400 transition-colors hover:border-emerald-400/50 hover:bg-emerald-500/20 sm:text-[0.72rem]"
+              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] font-semibold text-emerald-400 transition-colors hover:border-emerald-400/50 hover:bg-emerald-500/20 sm:text-[0.72rem]"
             >
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              <span>
+              <ShieldCheck className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+              <span className="sm:hidden">Anti-pub ON</span>
+              <span className="hidden sm:inline">
                 Anti-pub ON · Strict
                 {blockedCount > 0 ? ` (${blockedCount})` : ""}
               </span>
-              <Download className="ml-0.5 h-3 w-3 shrink-0 opacity-80" />
+              <Download className="ml-0.5 hidden h-3 w-3 shrink-0 opacity-80 sm:inline" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Sticky Header — 2 clean rows on mobile so every button & label stays fully visible */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0b0e]/95 backdrop-blur-md">
-        <div className="mx-auto flex w-[min(1440px,96%)] flex-col gap-2 py-2 md:h-16 md:flex-row md:items-center md:justify-between md:gap-3 md:py-0 xl:grid xl:grid-cols-[1fr_minmax(280px,420px)_1fr]">
-          {/* Row 1 (Mobile) / Left zone (Desktop) */}
-          <div className="flex w-full items-center justify-between gap-3 md:w-auto md:justify-start md:gap-5 xl:justify-self-start">
+      {/* Sticky Header — sleek single-row app bar on mobile, classic 3-zone bar on desktop */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0b0e]/92 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 w-[min(1440px,96%)] items-center justify-between gap-3 md:h-16 xl:grid xl:grid-cols-[1fr_minmax(280px,420px)_1fr]">
+          {/* Left zone: Brand + Desktop inline nav */}
+          <div className="flex min-w-0 items-center gap-5 xl:justify-self-start">
             <BrandLogo onClick={() => window.location.reload()} />
 
             {/* Desktop nav (inline) */}
@@ -541,51 +553,17 @@ export default function App() {
                 );
               })}
             </nav>
-
-            {/* Mobile search toggle */}
-            <button
-              type="button"
-              onClick={toggleSearch}
-              aria-label={searchOpen ? "Fermer la recherche" : "Rechercher"}
-              className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#16161b] px-3 text-[0.78rem] font-medium text-zinc-200 transition-colors hover:border-white/35 md:hidden"
-            >
-              {searchOpen ? (
-                <>
-                  <X className="h-4 w-4" />
-                  <span>Fermer</span>
-                </>
-              ) : (
-                <>
-                  <Search className="h-4 w-4" />
-                  <span>Rechercher</span>
-                </>
-              )}
-            </button>
           </div>
 
-          {/* Mobile Row 2: 4-column nav grid so all 4 buttons are 100% visible with no clipping */}
-          <nav
-            className="grid w-full grid-cols-4 gap-1.5 md:hidden"
-            aria-label="Navigation mobile"
+          {/* Mobile right action: clean circular search button */}
+          <button
+            type="button"
+            onClick={toggleSearch}
+            aria-label={searchOpen ? "Fermer la recherche" : "Rechercher"}
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-zinc-100 transition-colors hover:bg-white/15 md:hidden"
           >
-            {NAV_ITEMS.map((nav) => {
-              const active = activeNav === nav.key;
-              return (
-                <button
-                  key={nav.key}
-                  type="button"
-                  onClick={() => navigate(nav.key)}
-                  className={`min-h-[34px] w-full cursor-pointer whitespace-nowrap rounded-md border px-1 py-1 text-center text-[0.76rem] font-semibold transition-colors ${
-                    active
-                      ? "border-[#e50914] bg-[#e50914] text-white"
-                      : "border-white/10 bg-[#15151b] text-zinc-200 active:bg-white/15"
-                  }`}
-                >
-                  {nav.label}
-                </button>
-              );
-            })}
-          </nav>
+            {searchOpen ? <X className="h-[18px] w-[18px]" /> : <Search className="h-[18px] w-[18px]" />}
+          </button>
 
           {/* Centered Search Bar (Desktop) */}
           <div className="relative hidden w-full max-w-[420px] flex-1 md:block xl:mx-auto xl:justify-self-center">
@@ -632,7 +610,7 @@ export default function App() {
         )}
       </header>
 
-      <main className="pb-14">
+      <main className="pb-16 md:pb-14">
         {/* Hero Banner on Home */}
         {showHero && (
           <HeroCarousel
@@ -901,7 +879,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-white/[0.08] bg-[#07070a] py-8 text-[0.78rem] text-zinc-400">
+      <footer className="border-t border-white/[0.08] bg-[#07070a] pb-24 pt-8 text-[0.78rem] text-zinc-400 md:py-8">
         <div className="mx-auto w-[min(1440px,96%)] space-y-5">
           {/* Brand home/refresh button + Developer credit */}
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -983,6 +961,46 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Pro App-Grade Fixed Bottom Navigation Bar (Mobile only) */}
+      <nav
+        aria-label="Navigation mobile"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/10 bg-[#09090d]/92 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl md:hidden"
+      >
+        {NAV_ITEMS.map((nav) => {
+          const active = activeNav === nav.key;
+          const Icon =
+            nav.key === "all"
+              ? Home
+              : nav.key === "movie"
+                ? Film
+                : nav.key === "tv"
+                  ? Tv
+                  : Bookmark;
+          return (
+            <button
+              key={nav.key}
+              type="button"
+              onClick={() => navigate(nav.key)}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex min-h-[46px] cursor-pointer flex-col items-center justify-center gap-0.5 border-0 bg-transparent px-1 transition-colors ${
+                active ? "text-[#e50914]" : "text-zinc-400 active:text-white"
+              }`}
+            >
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1.5 h-[2px] w-8 rounded-full bg-[#e50914]"
+                />
+              )}
+              <Icon className="h-[20px] w-[20px]" strokeWidth={active ? 2.4 : 1.9} />
+              <span className={`text-[10px] tracking-tight ${active ? "font-bold" : "font-medium"}`}>
+                {nav.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
       </div>
 
       {/* Full-Screen Theater Overlay */}

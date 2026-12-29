@@ -1,31 +1,92 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Volume2 } from "lucide-react";
 
 interface IntroSplashProps {
   onDone: () => void;
 }
 
+const INTRO_AUDIO_SRC = "/assets/intro.mp3";
+
 export function IntroSplash({ onDone }: IntroSplashProps) {
   const [phase, setPhase] = useState<"enter" | "exit">("enter");
+  const [needsTapForSound, setNeedsTapForSound] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playedRef = useRef(false);
+  const timersRef = useRef<number[]>([]);
+
+  const clearTimers = () => {
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current = [];
+  };
+
+  const scheduleExit = useCallback(
+    (exitMs: number, doneMs: number) => {
+      clearTimers();
+      timersRef.current.push(
+        window.setTimeout(() => setPhase("exit"), exitMs),
+        window.setTimeout(onDone, doneMs)
+      );
+    },
+    [onDone]
+  );
+
+  const playIntroAudio = useCallback(
+    (fromTap = false) => {
+      try {
+        let audio = audioRef.current;
+        if (!audio) {
+          audio = new Audio(INTRO_AUDIO_SRC);
+          audio.preload = "auto";
+          audio.volume = 1;
+          audioRef.current = audio;
+        }
+        audio.currentTime = 0;
+        const promise = audio.play();
+        if (promise && typeof promise.then === "function") {
+          promise
+            .then(() => {
+              playedRef.current = true;
+              setNeedsTapForSound(false);
+              if (fromTap) {
+                setPhase("enter");
+                scheduleExit(2900, 3400);
+              }
+            })
+            .catch(() => {
+              setNeedsTapForSound(true);
+            });
+        } else {
+          playedRef.current = true;
+          setNeedsTapForSound(false);
+        }
+      } catch {
+        setNeedsTapForSound(true);
+      }
+    },
+    [scheduleExit]
+  );
 
   useEffect(() => {
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-    const exitDelay = prefersReduced ? 500 : 1550;
-    const doneDelay = prefersReduced ? 750 : 2000;
+    if (!prefersReduced) {
+      playIntroAudio(false);
+    }
 
-    const t1 = window.setTimeout(() => setPhase("exit"), exitDelay);
-    const t2 = window.setTimeout(onDone, doneDelay);
+    scheduleExit(prefersReduced ? 500 : 2800, prefersReduced ? 750 : 3300);
 
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
+      clearTimers();
     };
-  }, [onDone]);
+  }, [playIntroAudio, scheduleExit]);
 
   return (
     <div
+      onClick={() => {
+        if (!playedRef.current) playIntroAudio(true);
+      }}
       aria-hidden="true"
       className={`intro-splash fixed inset-0 z-[12000] flex items-center justify-center overflow-hidden bg-[#050507] ${
         phase === "exit" ? "intro-splash-exit" : ""
@@ -72,6 +133,21 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
           <div className="intro-bar mt-4 h-[2px] w-full max-w-[260px] rounded-full" />
         </div>
       </div>
+
+      {/* Subtle tap-for-sound button shown only when browser blocks cold autoplay */}
+      {needsTapForSound && phase === "enter" && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            playIntroAudio(true);
+          }}
+          className="absolute bottom-8 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[0.76rem] font-semibold text-white/90 backdrop-blur-md transition-colors hover:bg-white/20"
+        >
+          <Volume2 className="h-4 w-4 text-[#e50914]" />
+          <span>Activer le son</span>
+        </button>
+      )}
     </div>
   );
 }

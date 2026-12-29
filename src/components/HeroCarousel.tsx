@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Check, Download, Info, Play, Plus } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
 
@@ -48,7 +49,7 @@ export function HeroCarousel({
 
   return (
     <section
-      className="relative flex min-h-[420px] w-full flex-col justify-end overflow-hidden border-b border-[#19191f] bg-[#070709] sm:min-h-[490px] lg:min-h-[560px] xl:min-h-[620px]"
+      className="relative flex min-h-[490px] w-full flex-col justify-end overflow-hidden border-b border-white/[0.06] bg-[#070709] sm:min-h-[520px] lg:min-h-[580px] xl:min-h-[620px]"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onTouchStart={(e) => {
@@ -146,79 +147,124 @@ export function HeroCarousel({
       )}
 
       {/* Content */}
-      <div className="relative z-10 mx-auto w-[min(1360px,94%)] pb-6 pt-20 sm:pb-10 sm:pt-24">
+      <div className="relative z-10 mx-auto w-[min(1360px,92%)] pb-7 pt-24 sm:w-[min(1360px,94%)] sm:pb-10 sm:pt-24">
         <div className="max-w-[640px]">
-          <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.72rem] tabular-nums text-zinc-200 sm:mb-2.5 sm:gap-x-2 sm:text-[0.74rem]">
-            <span className="font-bold uppercase tracking-[0.06em] text-[#e50914]">
+          <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.72rem] tabular-nums text-zinc-200/95 sm:mb-2.5 sm:gap-x-2 sm:text-[0.76rem]">
+            <span className="font-bold text-[#ff3b46]">
               À la une · {activeIdx + 1}/{count}
             </span>
-            <span>·</span>
+            <span className="opacity-50">·</span>
             <span>{item.type === "tv" ? "Série" : "Film"}</span>
-            <span>·</span>
+            <span className="opacity-50">·</span>
             <span>{item.year}</span>
-            <span>·</span>
+            <span className="opacity-50">·</span>
             <span>{item.genre}</span>
-            <span>·</span>
+            <span className="opacity-50">·</span>
             <span className="font-semibold text-amber-400">★ {item.rating}</span>
             {item.runtime && (
               <>
-                <span>·</span>
-                <span className="text-zinc-300">{item.runtime}</span>
+                <span className="hidden opacity-50 sm:inline">·</span>
+                <span className="hidden text-zinc-300 sm:inline">{item.runtime}</span>
               </>
             )}
           </div>
 
-          <h1 className="font-display m-0 text-[clamp(1.65rem,5vw,3.3rem)] font-black leading-[1.06] tracking-[-0.03em] text-white drop-shadow-[0_3px_14px_rgba(0,0,0,0.8)]">
+          <h1 className="font-display m-0 text-balance text-[clamp(1.75rem,7.2vw,3.3rem)] font-black leading-[1.04] tracking-[-0.03em] text-white drop-shadow-[0_3px_16px_rgba(0,0,0,0.85)]">
             {item.title}
           </h1>
 
           {item.synopsis && (
-            <p className="mt-2.5 line-clamp-3 max-w-[54ch] text-[0.86rem] leading-relaxed text-zinc-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] sm:mt-3 sm:text-[0.96rem]">
+            <p className="mt-2.5 line-clamp-2 max-w-[54ch] text-[0.84rem] leading-relaxed text-zinc-100/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:mt-3 sm:line-clamp-3 sm:text-[0.96rem]">
               {item.synopsis}
             </p>
           )}
 
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-5 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+          {/* Mobile: pro streaming action bar (1 strong Play CTA + 3 sleek icon-label actions) */}
+          <div className="mt-4 flex items-center gap-2 sm:hidden">
             <button
               type="button"
               onClick={() => onPlay(item)}
-              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-3.5 py-2 text-[0.84rem] font-bold text-white shadow-lg shadow-black/40 transition-colors hover:bg-[#c90812] sm:px-5 sm:text-[0.9rem]"
+              className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border-0 bg-[#e50914] px-4 text-[0.88rem] font-bold text-white shadow-[0_8px_22px_rgba(229,9,20,0.45)] transition-transform active:scale-[0.98]"
             >
-              <span>▶</span>
+              <Play className="h-4 w-4 shrink-0 fill-current" />
               <span>Regarder</span>
             </button>
             <button
               type="button"
               onClick={() => onInfo(item)}
-              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/30 bg-black/60 px-3 py-2 text-[0.82rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/60 hover:bg-black/75 sm:px-4 sm:text-[0.86rem]"
+              aria-label="Plus d'infos"
+              className="flex h-11 w-12 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-white/15 bg-black/55 text-zinc-100 backdrop-blur-md active:bg-white/15"
             >
-              <span>ℹ</span>
+              <Info className="h-4 w-4" />
+              <span className="text-[9px] font-medium leading-none">Infos</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleSave(item.id)}
+              aria-label={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
+              className={`flex h-11 w-12 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border backdrop-blur-md active:bg-white/15 ${
+                isSaved
+                  ? "border-[#e50914]/70 bg-[#e50914]/25 text-white"
+                  : "border-white/15 bg-black/55 text-zinc-100"
+              }`}
+            >
+              {isSaved ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              <span className="text-[9px] font-medium leading-none">Liste</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDownload(item)}
+              aria-label="Télécharger"
+              className="flex h-11 w-12 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-white/15 bg-black/55 text-zinc-100 backdrop-blur-md active:bg-white/15"
+            >
+              <Download className="h-4 w-4" />
+              <span className="text-[9px] font-medium leading-none">DL</span>
+            </button>
+          </div>
+
+          {/* Desktop action row */}
+          <div className="mt-5 hidden flex-wrap items-center gap-2.5 sm:flex">
+            <button
+              type="button"
+              onClick={() => onPlay(item)}
+              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.9rem] font-bold text-white shadow-lg shadow-black/40 transition-colors hover:bg-[#c90812]"
+            >
+              <Play className="h-4 w-4 shrink-0 fill-current" />
+              <span>Regarder</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onInfo(item)}
+              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/30 bg-black/60 px-4 py-2 text-[0.86rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/60 hover:bg-black/75"
+            >
+              <Info className="h-4 w-4 shrink-0" />
               <span>Plus d&apos;infos</span>
             </button>
             <button
               type="button"
               onClick={() => onDownload(item)}
-              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/25 bg-[#17171d]/85 px-3 py-2 text-[0.82rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/50 sm:px-4 sm:text-[0.86rem]"
+              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/25 bg-[#17171d]/85 px-4 py-2 text-[0.86rem] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/50"
             >
-              <span>⬇</span>
+              <Download className="h-4 w-4 shrink-0" />
               <span>Télécharger</span>
             </button>
             <button
               type="button"
               onClick={() => onToggleSave(item.id)}
-              className={`inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-[0.82rem] font-semibold backdrop-blur-sm transition-colors sm:px-4 sm:text-[0.86rem] ${
+              className={`inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-4 py-2 text-[0.86rem] font-semibold backdrop-blur-sm transition-colors ${
                 isSaved
                   ? "border-[#e50914]/70 bg-[#e50914]/25 text-white"
                   : "border-white/20 bg-black/55 text-zinc-100 hover:border-white/45"
               }`}
             >
-              {isSaved ? "✓ Dans ma liste" : "+ Ma liste"}
+              {isSaved ? <Check className="h-4 w-4 shrink-0" /> : <Plus className="h-4 w-4 shrink-0" />}
+              <span>{isSaved ? "Dans ma liste" : "Ma liste"}</span>
             </button>
           </div>
 
           {/* Dots */}
           {count > 1 && (
-            <div className="mt-6 flex items-center gap-2" role="tablist" aria-label="Diaporama">
+            <div className="mt-5 flex items-center justify-center gap-2 sm:mt-6 sm:justify-start" role="tablist" aria-label="Diaporama">
               {slides.map((s, i) => {
                 const active = i === activeIdx;
                 return (

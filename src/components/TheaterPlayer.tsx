@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ListVideo, Play, RefreshCw, ShieldCheck, SkipForward, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  ListVideo,
+  Maximize2,
+  Minimize2,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  SkipForward,
+  X,
+} from "lucide-react";
 import {
   FLOW_PROVIDERS,
   FRAME_SERVERS,
@@ -599,27 +610,33 @@ export function TheaterPlayer({
         isFullscreen ? "is-fullscreen" : ""
       }`}
     >
-      {/* Top bar — clean 2-row layout on mobile so all buttons & text remain clearly visible */}
-      <div className="theater-top flex shrink-0 flex-col gap-2 border-b border-[#1d1d24] bg-[#0a0a0d] px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:flex-row sm:items-center sm:justify-between sm:px-4">
-        <div className="flex min-w-0 items-center gap-2.5 sm:flex-1">
+      {/* Top bar — sleek single-row app bar on mobile, spacious bar on desktop */}
+      <div className="theater-top flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#09090d] px-2.5 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:gap-3 sm:px-4 sm:py-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={handleClose}
-            className="min-h-[36px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-[#30303b] bg-[#17171d] px-3 py-1.5 text-[0.8rem] font-semibold text-white transition-colors hover:border-zinc-500"
+            aria-label="Retour"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-white/30 hover:bg-white/12 sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-lg sm:px-3"
           >
-            ← Retour
+            <ArrowLeft className="h-[18px] w-[18px] sm:h-4 sm:w-4" />
+            <span className="hidden text-[0.8rem] font-semibold sm:inline">Retour</span>
           </button>
           <div className="min-w-0 flex-1">
-            <div className="font-display truncate text-[0.94rem] font-bold tracking-[-0.02em] text-white sm:text-[1rem]">
+            <div className="font-display truncate text-[0.9rem] font-bold tracking-[-0.02em] text-white sm:text-[1rem]">
               {item.title}
             </div>
-            <div className="truncate text-[0.7rem] text-zinc-400 tabular-nums sm:text-[0.72rem]">
-              {metaParts.join(" · ")}
+            <div className="truncate text-[0.68rem] text-zinc-400 tabular-nums sm:text-[0.72rem]">
+              <span className="sm:hidden">
+                {isTv ? `S${season} · E${episode} · ` : `${item.year} · `}
+                {activeProvider === "p2" ? activeFlowLabel : activeFrameLabel}
+              </span>
+              <span className="hidden sm:inline">{metaParts.join(" · ")}</span>
             </div>
           </div>
         </div>
 
-        <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {/* Luxury Red "Episodes" Pill Button replacing Season/Episode dropdowns */}
           {isTv && (
             <button
@@ -627,7 +644,7 @@ export function TheaterPlayer({
               onClick={() => setEpisodesOpen((prev) => !prev)}
               aria-expanded={episodesOpen}
               aria-label="Ouvrir la liste des épisodes"
-              className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#ff4d57]/60 bg-gradient-to-b from-[#f01925] to-[#b5060f] px-4 py-1.5 text-[0.82rem] font-bold tracking-[-0.01em] text-white shadow-[0_6px_22px_rgba(229,9,20,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-all duration-150 hover:from-[#ff2532] hover:to-[#c90812] hover:shadow-[0_8px_26px_rgba(229,9,20,0.58),inset_0_1px_0_rgba(255,255,255,0.34)] active:scale-[0.97] sm:px-5 sm:text-[0.86rem]"
+              className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#ff4d57]/60 bg-gradient-to-b from-[#f01925] to-[#b5060f] px-3 py-1.5 text-[0.78rem] font-bold tracking-[-0.01em] text-white shadow-[0_6px_22px_rgba(229,9,20,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-all duration-150 hover:from-[#ff2532] hover:to-[#c90812] active:scale-[0.97] sm:gap-2 sm:px-5 sm:text-[0.86rem]"
             >
               <ListVideo className="h-4 w-4 shrink-0 stroke-[2.2]" />
               <span>Episodes</span>
@@ -638,28 +655,35 @@ export function TheaterPlayer({
             type="button"
             onClick={handleNextServer}
             title="Passer rapidement au serveur suivant si celui-ci ne charge pas"
-            className="inline-flex min-h-[36px] flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
+            className="hidden min-h-[36px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:inline-flex"
           >
             <SkipForward className="h-3.5 w-3.5 shrink-0" />
-            <span className="sm:hidden">Suivant</span>
-            <span className="hidden sm:inline">Serveur suivant</span>
+            <span>Serveur suivant</span>
           </button>
 
           <button
             type="button"
             onClick={handleDownloadClick}
+            aria-label="Télécharger"
             title="Liens de téléchargement (1Flow / Magnet sans pub)"
-            className="min-h-[36px] flex-1 cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[7px] sm:border-[#30303b] sm:bg-[#17171d] sm:px-2.5 sm:text-[0.78rem] sm:font-semibold"
           >
-            ⬇ Télécharger
+            <Download className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">Télécharger</span>
           </button>
 
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="min-h-[36px] flex-1 cursor-pointer whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-white transition-colors hover:border-zinc-500 sm:flex-none sm:px-2.5 sm:text-[0.78rem]"
+            aria-label={isFullscreen ? "Quitter le plein écran" : "Plein écran"}
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-zinc-500 sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[7px] sm:border-[#30303b] sm:bg-[#17171d] sm:px-2.5 sm:text-[0.78rem] sm:font-semibold"
           >
-            {isFullscreen ? "Quitter" : "Plein écran"}
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <Maximize2 className="h-4 w-4 shrink-0" />
+            )}
+            <span className="hidden sm:inline">{isFullscreen ? "Quitter" : "Plein écran"}</span>
           </button>
         </div>
       </div>
@@ -880,43 +904,56 @@ export function TheaterPlayer({
         )}
       </div>
 
-      {/* Bottom controls — source switcher + auto-failover + server selector row */}
-      <div className="theater-bottom flex shrink-0 flex-col gap-2 border-t border-[#1d1d24] bg-[#0a0a0d] px-3 pb-[max(0.55rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-0.5 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
+      {/* Bottom controls — sleek single horizontal deck on mobile, spacious multi-row on desktop */}
+      <div className="theater-bottom flex shrink-0 flex-col gap-2 border-t border-white/[0.08] bg-[#09090d] px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap">
+          <span className="mr-0.5 hidden text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:inline sm:text-[0.72rem]">
             Lecteur
           </span>
           <button
             type="button"
             onClick={() => onProviderChange("p2")}
             title="1Flow — serveurs scrapés depuis 1flow.st"
-            className={`min-h-[34px] cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
+            className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
               activeProvider === "p2"
-                ? "border-[#e50914] bg-[#e50914] text-white"
-                : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-zinc-500"
+                ? "border-[#e50914] bg-[#e50914] text-white shadow-[0_4px_14px_rgba(229,9,20,0.35)]"
+                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-white/30"
             }`}
           >
-            Source 1 · 1Flow
+            <span className="sm:hidden">1Flow</span>
+            <span className="hidden sm:inline">Source 1 · 1Flow</span>
           </button>
           <button
             type="button"
             onClick={() => onProviderChange("p1")}
             title="frameXTV — serveur de secours"
-            className={`min-h-[34px] cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
+            className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
               activeProvider === "p1"
-                ? "border-[#e50914] bg-[#e50914] text-white"
-                : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-zinc-500"
+                ? "border-[#e50914] bg-[#e50914] text-white shadow-[0_4px_14px_rgba(229,9,20,0.35)]"
+                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-white/30"
             }`}
           >
-            Source 2 · frameXTV
+            <span className="sm:hidden">frameXTV</span>
+            <span className="hidden sm:inline">Source 2 · frameXTV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleNextServer}
+            title="Passer rapidement au serveur suivant"
+            className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[0.74rem] font-semibold text-zinc-100 active:bg-white/15 sm:hidden"
+          >
+            <SkipForward className="h-3.5 w-3.5 shrink-0" />
+            <span>Suivant</span>
           </button>
 
           <span
             title="Anti-pub ON · Strict actif en permanence (1Flow reste sans sandbox pour garantir la lecture)"
-            className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-[7px] border border-emerald-500/60 bg-emerald-950/55 px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-300 sm:text-[0.76rem]"
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/45 bg-emerald-950/50 px-2.5 py-1 text-[0.72rem] font-semibold text-emerald-300 sm:gap-1.5 sm:text-[0.76rem]"
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            <span>Anti-pub ON · Strict</span>
+            <span className="sm:hidden">Anti-pub</span>
+            <span className="hidden sm:inline">Anti-pub ON · Strict</span>
             {blockedCount > 0 && (
               <span className="rounded bg-black/45 px-1.5 py-0.5 text-[0.66rem] tabular-nums text-emerald-200">
                 {blockedCount}
