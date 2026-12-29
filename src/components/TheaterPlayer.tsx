@@ -19,6 +19,7 @@ import {
   type CatalogItem,
 } from "../data/catalog";
 import {
+  canSandboxFlowUrl,
   SANDBOX_FLAGS,
   shouldSandboxIframe,
   useBlockedCount,
@@ -301,7 +302,7 @@ export function TheaterPlayer({
       )
     : "";
 
-  const useSandbox = shouldSandboxIframe(shieldMode, activeProvider);
+  const useSandbox = shouldSandboxIframe(shieldMode, activeProvider, playerUrl);
   const iframeKey = `${playerUrl}|${useSandbox ? "sb" : "nosb"}`;
 
   // Sync drawer season with currently playing season when opening
@@ -1032,6 +1033,7 @@ export function TheaterPlayer({
             </span>
             {FLOW_PROVIDERS.map((srv) => {
               const isActive = srv.id === activeFlowServer;
+              const isProtected = canSandboxFlowUrl(srv.movie || srv.tv || "");
               return (
                 <button
                   key={srv.id}
@@ -1044,14 +1046,25 @@ export function TheaterPlayer({
                     onProviderChange("p2");
                     onFlowServerChange(srv.id);
                   }}
-                  title={`Source 1 — ${srv.label}`}
-                  className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
+                  title={
+                    isProtected
+                      ? `Source 1 — ${srv.label} (Anti-pub strict actif : bloque 100% des popups)`
+                      : `Source 1 — ${srv.label} (Secours — pubs possibles au clic)`
+                  }
+                  className={`inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
                     isActive
                       ? "border-[#e50914] bg-[#e50914] text-white"
                       : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-zinc-500 hover:text-white"
                   }`}
                 >
-                  {srv.label}
+                  {isProtected && (
+                    <ShieldCheck
+                      className={`h-3 w-3 shrink-0 ${
+                        isActive ? "text-white" : "text-emerald-400"
+                      }`}
+                    />
+                  )}
+                  <span>{srv.label}</span>
                 </button>
               );
             })}
