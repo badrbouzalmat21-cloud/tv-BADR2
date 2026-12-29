@@ -14,7 +14,7 @@ export function BrandLogo({
       <span
         className={`font-display inline-flex items-center font-extrabold leading-none tracking-[-0.03em] text-white ${
           watermark
-            ? "text-[0.82rem] sm:text-[0.98rem]"
+            ? "text-[0.98rem] sm:text-[1.16rem] md:text-[1.28rem]"
             : compact
               ? "text-[1.05rem]"
               : "text-[1.28rem] sm:text-[1.4rem]"
@@ -24,7 +24,7 @@ export function BrandLogo({
         <svg
           className={`mx-[1px] shrink-0 ${
             watermark
-              ? "h-[8px] w-[10px] sm:h-[10px] sm:w-[12px]"
+              ? "h-[10px] w-[12px] sm:h-[11px] sm:w-[14px] md:h-[12px] md:w-[15px]"
               : compact
                 ? "h-[10px] w-[12px]"
                 : "h-[12px] w-[15px] sm:h-[13px] sm:w-[16px]"
@@ -37,9 +37,9 @@ export function BrandLogo({
         BADR
       </span>
       <span
-        className={`mt-[2px] font-medium uppercase tracking-[0.26em] ${
+        className={`mt-[2px] font-semibold uppercase tracking-[0.26em] ${
           watermark
-            ? "text-[4.5px] text-zinc-200 sm:text-[5.5px]"
+            ? "text-[5.5px] text-zinc-100 sm:text-[6.2px] md:text-[6.8px]"
             : compact
               ? "text-[6px] text-zinc-400"
               : "text-[6.5px] text-zinc-400 sm:text-[7px]"
@@ -52,12 +52,80 @@ export function BrandLogo({
 
   if (watermark) {
     return (
-      <div
+      <svg
         aria-hidden="true"
-        className="pointer-events-none inline-flex select-none flex-col items-center leading-none opacity-55 drop-shadow-[0_1px_6px_rgba(0,0,0,0.92)]"
+        viewBox="0 0 170 44"
+        shapeRendering="geometricPrecision"
+        textRendering="geometricPrecision"
+        className="pointer-events-none block h-[30px] w-auto select-none sm:h-[36px] md:h-[40px] lg:h-[44px]"
+        style={{ background: "transparent" }}
       >
-        {inner}
-      </div>
+        <g opacity="0.82">
+          <text
+            x="55"
+            y="26"
+            textAnchor="end"
+            fill="#ffffff"
+            stroke="rgba(0,0,0,0.48)"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            paintOrder="stroke fill"
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: "26px",
+              fontWeight: 800,
+              letterSpacing: "-0.7px",
+            }}
+          >
+            TV
+          </text>
+          <polygon
+            points="3,3 21,3 1,16"
+            transform="translate(57, 10) scale(0.95)"
+            fill="#e50914"
+            stroke="rgba(0,0,0,0.35)"
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+            paintOrder="stroke fill"
+          />
+          <text
+            x="80"
+            y="26"
+            textAnchor="start"
+            fill="#ffffff"
+            stroke="rgba(0,0,0,0.48)"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            paintOrder="stroke fill"
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: "26px",
+              fontWeight: 800,
+              letterSpacing: "-0.7px",
+            }}
+          >
+            BADR
+          </text>
+          <text
+            x="85"
+            y="38"
+            textAnchor="middle"
+            fill="#f4f4f5"
+            stroke="rgba(0,0,0,0.55)"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+            paintOrder="stroke fill"
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: "7.2px",
+              fontWeight: 600,
+              letterSpacing: "2.3px",
+            }}
+          >
+            FILM &amp; STREAMING
+          </text>
+        </g>
+      </svg>
     );
   }
 

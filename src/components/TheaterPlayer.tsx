@@ -666,10 +666,22 @@ export function TheaterPlayer({
 
       {/* Video stage + fixed transparent TV-BADR watermark + Episodes drawer */}
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
-        {/* Fixed transparent TV-BADR watermark (top-left of video frame) */}
-        <div className="pointer-events-none absolute left-3 top-2.5 z-20 select-none sm:left-4 sm:top-3.5">
+        {/* Fixed high-visibility 4K vector TV-BADR watermark (top-left of video frame, always visible in normal & fullscreen until outro) */}
+        <div className="theater-watermark pointer-events-none absolute left-3.5 top-3 z-[60] select-none sm:left-5 sm:top-4">
           <BrandLogo watermark />
         </div>
+
+        {/* Compact exit-fullscreen button visible only while container is in fullscreen */}
+        {isFullscreen && (
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label="Quitter le plein écran"
+            className="absolute right-4 top-3.5 z-[60] cursor-pointer rounded-full border border-white/25 bg-black/55 px-3.5 py-1.5 text-[0.76rem] font-semibold text-white/90 shadow-lg backdrop-blur-md transition-all hover:border-[#e50914] hover:bg-[#e50914] hover:text-white"
+          >
+            Quitter plein écran
+          </button>
+        )}
 
         {!frameLoaded && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-zinc-400">
@@ -693,8 +705,7 @@ export function TheaterPlayer({
             }
           }}
           className="absolute inset-0 z-10 block h-full w-full border-0 bg-black"
-          allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock"
-          allowFullScreen
+          allow="autoplay; encrypted-media; picture-in-picture; screen-wake-lock"
           referrerPolicy="no-referrer"
           {...(useSandbox ? { sandbox: SANDBOX_FLAGS } : {})}
         />
