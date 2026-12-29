@@ -101,9 +101,11 @@ export function buildPlayerUrl(
     controls: "1",
     progress: "1",
     skipIntro: "1",
-    episodeSelector: "1",
-    nextEpisode: "1",
   });
+  if (isTv) {
+    params.set("episodeSelector", "1");
+    params.set("nextEpisode", "1");
+  }
   if (subLang !== "off") params.set("defaultSub", subLang);
   if (server) params.set("server", server);
   return `https://framextv.app${path}?${params.toString()}`;

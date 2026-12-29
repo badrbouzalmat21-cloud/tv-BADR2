@@ -57,8 +57,8 @@ export function BrandLogo({
         viewBox="0 0 170 44"
         shapeRendering="geometricPrecision"
         textRendering="geometricPrecision"
-        className="pointer-events-none block h-[30px] w-auto select-none sm:h-[36px] md:h-[40px] lg:h-[44px]"
-        style={{ background: "transparent" }}
+        className="pointer-events-none block w-auto select-none"
+        style={{ background: "transparent", height: "clamp(22px, 3.1vmin, 38px)" }}
       >
         <g opacity="0.82">
           <text
@@ -155,8 +155,12 @@ export function TbWatermark() {
       aria-hidden="true"
       viewBox="0 0 100 100"
       shapeRendering="geometricPrecision"
-      className="pointer-events-none block h-[28px] w-[28px] select-none sm:h-[34px] sm:w-[34px] md:h-[40px] md:w-[40px] lg:h-[44px] lg:w-[44px]"
-      style={{ background: "transparent" }}
+      className="pointer-events-none block select-none"
+      style={{
+        background: "transparent",
+        height: "clamp(24px, 3.2vmin, 40px)",
+        width: "clamp(24px, 3.2vmin, 40px)",
+      }}
     >
       <g opacity="0.86">
         {/* Red T with diagonal play cuts */}

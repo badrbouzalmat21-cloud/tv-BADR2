@@ -693,13 +693,13 @@ export function TheaterPlayer({
 
       {/* Video stage + fixed transparent TV-BADR watermark + Episodes drawer */}
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
-        {/* Fixed high-visibility 4K transparent vector TV-BADR watermark — sits clear below the player title/controls over the video frame */}
-        <div className="theater-watermark pointer-events-none absolute left-3.5 top-[68px] z-[60] select-none sm:left-5 sm:top-[78px]">
+        {/* Fixed high-visibility 4K transparent vector TV-BADR watermark — adapts cleanly to every aspect ratio */}
+        <div className="theater-watermark pointer-events-none absolute z-[60] select-none">
           <BrandLogo watermark />
         </div>
 
         {/* Fixed transparent 4K vector TB monogram watermark (bottom-right corner, both window & fullscreen) */}
-        <div className="theater-watermark-corner pointer-events-none absolute bottom-3 right-3.5 z-[60] select-none sm:bottom-4 sm:right-5">
+        <div className="theater-watermark-corner pointer-events-none absolute z-[60] select-none">
           <TbWatermark />
         </div>
 

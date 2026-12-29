@@ -65,10 +65,10 @@ export const MAGNET_LIMIT = 60;
 
 export const FRAME_SERVERS = [
   { id: "", label: "Auto" },
-  { id: "vega", label: "Serveur A" },
+  { id: "sirius", label: "Serveur A" },
   { id: "nebula", label: "Serveur B" },
-  { id: "sirius", label: "Serveur C" },
-  { id: "solis", label: "Serveur D" },
+  { id: "solis", label: "Serveur C" },
+  { id: "vega", label: "Serveur D" },
 ] as const;
 
 export const FLOW_PROVIDERS: FlowProvider[] = [
