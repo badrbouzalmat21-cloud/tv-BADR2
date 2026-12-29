@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Download, Play, Plus, Check } from "lucide-react";
+import { ArrowLeft, Download, Play, Plus, Check, Users } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
+import {
+  fetchRichMeta,
+  isPlaceholderSynopsis,
+  type RichMediaMeta,
+} from "../utils/liveCatalog";
 import { fallbackGradient, tvEpisodeCounts } from "../utils/stream";
 import type { WatchProgressMap } from "../utils/watchProgress";
 import { LandscapeCard } from "./LandscapeCard";
@@ -17,6 +22,7 @@ interface DetailsPageProps {
   onSelectItem: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
   onDownload: (item: CatalogItem, season?: number, episode?: number) => void;
+  onSearchActor?: (actor: string) => void;
 }
 
 export function DetailsPage({
@@ -30,16 +36,39 @@ export function DetailsPage({
   onSelectItem,
   onToggleSave,
   onDownload,
+  onSearchActor,
 }: DetailsPageProps) {
   const [selectedSeason, setSelectedSeason] = useState(1);
   const [posterFailed, setPosterFailed] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
+  const [richMeta, setRichMeta] = useState<RichMediaMeta | null>(null);
+  const [metaLoading, setMetaLoading] = useState(false);
 
   useEffect(() => {
     setSelectedSeason(1);
     setPosterFailed(false);
     setBackdropFailed(false);
-  }, [item?.id, item?.type]);
+    setRichMeta(null);
+    if (!item) {
+      setMetaLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setMetaLoading(true);
+    fetchRichMeta(item)
+      .then((res) => {
+        if (!cancelled) {
+          setRichMeta(res);
+          setMetaLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setMetaLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item]);
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
 
@@ -47,7 +76,7 @@ export function DetailsPage({
     if (!item) return [];
     return allItems
       .filter((it) => it.id !== item.id && it.genre === item.genre)
-      .sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating))
+      .sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0))
       .slice(0, 12);
   }, [item, allItems]);
 
@@ -58,7 +87,17 @@ export function DetailsPage({
   const epCount = isTv ? counts[selectedSeason - 1] || 1 : 0;
   const heroArt = getHeroArtwork(item);
   const hdPoster = upgradePosterWebp(item.posterUrl, 1000);
-  const backdropSrc = !backdropFailed && heroArt ? heroArt.url : !posterFailed ? hdPoster : undefined;
+  const sharpBackdrop = heroArt?.url ?? item.backdropUrl ?? richMeta?.backdropUrl;
+  const backdropSrc =
+    !backdropFailed && sharpBackdrop ? sharpBackdrop : !posterFailed ? hdPoster : undefined;
+  const displaySynopsis = isPlaceholderSynopsis(item.synopsis)
+    ? richMeta?.description || item.synopsis
+    : item.synopsis;
+  const displayCast =
+    richMeta?.cast && richMeta.cast.length > 0 ? richMeta.cast : item.cast ?? [];
+  const displayDirector = item.director || richMeta?.director || "";
+  const displayRating =
+    item.rating && item.rating !== "—" ? item.rating : richMeta?.rating || "—";
 
   return (
     <div
@@ -102,18 +141,20 @@ export function DetailsPage({
             alt=""
             referrerPolicy="no-referrer"
             onError={() => {
-              if (!backdropFailed && heroArt) setBackdropFailed(true);
+              if (!backdropFailed && sharpBackdrop) setBackdropFailed(true);
               else setPosterFailed(true);
             }}
             className={`absolute inset-0 h-full w-full object-cover ${
-              heroArt && !backdropFailed
+              sharpBackdrop && !backdropFailed
                 ? "opacity-75 brightness-95"
                 : "object-[center_22%] opacity-60 blur-[2px] brightness-90"
             }`}
             style={
               heroArt && !backdropFailed
                 ? { objectPosition: heroArt.objectPosition }
-                : undefined
+                : sharpBackdrop && !backdropFailed
+                  ? { objectPosition: "center 24%" }
+                  : undefined
             }
           />
         )}
@@ -155,7 +196,7 @@ export function DetailsPage({
                 {isTv ? "Série" : "Film"}
               </span>
               <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-amber-400 tabular-nums">
-                ★ {item.rating} / 10
+                ★ {displayRating} / 10
               </span>
               <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
                 {item.year}
@@ -163,14 +204,19 @@ export function DetailsPage({
               <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200">
                 {item.genre}
               </span>
-              {item.runtime && (
+              {(item.runtime || richMeta?.runtime) && (
                 <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
-                  {item.runtime}
+                  {item.runtime || richMeta?.runtime}
                 </span>
               )}
               {isTv && (
                 <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
                   {counts.length} saison{counts.length > 1 ? "s" : ""}
+                </span>
+              )}
+              {(item.country || richMeta?.country) && (
+                <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-300">
+                  {item.country || richMeta?.country}
                 </span>
               )}
             </div>
@@ -185,18 +231,67 @@ export function DetailsPage({
               </p>
             )}
 
-            {item.synopsis && (
+            {displaySynopsis ? (
               <p className="mt-4 max-w-[66ch] text-[0.92rem] leading-relaxed text-zinc-200 sm:text-[0.98rem]">
-                {item.synopsis}
+                {displaySynopsis}
               </p>
-            )}
+            ) : metaLoading ? (
+              <p className="mt-4 text-[0.86rem] text-zinc-400">
+                Chargement du synopsis et des informations…
+              </p>
+            ) : null}
 
-            {item.director && (
-              <div className="mt-4 text-[0.84rem] text-zinc-300">
-                <span className="font-semibold text-zinc-400">
-                  {isTv ? "Création / Réal. : " : "Réalisateur : "}
-                </span>
-                <span className="font-semibold text-white">{item.director}</span>
+            <div className="mt-4 space-y-1.5 text-[0.84rem] text-zinc-300">
+              {displayDirector && (
+                <div>
+                  <span className="font-semibold text-zinc-400">
+                    {isTv ? "Création / Réal. : " : "Réalisateur : "}
+                  </span>
+                  <span className="font-semibold text-white">{displayDirector}</span>
+                </div>
+              )}
+              {richMeta?.writers && richMeta.writers.length > 0 && (
+                <div>
+                  <span className="font-semibold text-zinc-400">Scénario : </span>
+                  <span className="text-zinc-200">{richMeta.writers.join(", ")}</span>
+                </div>
+              )}
+              {richMeta?.awards && (
+                <div>
+                  <span className="font-semibold text-amber-400/90">Récompenses : </span>
+                  <span className="text-zinc-200">{richMeta.awards}</span>
+                </div>
+              )}
+            </div>
+
+            {displayCast.length > 0 && (
+              <div className="mt-4">
+                <div className="mb-1.5 flex items-center gap-1.5 text-[0.76rem] font-bold uppercase tracking-[0.06em] text-zinc-400">
+                  <Users className="h-3.5 w-3.5 text-[#e50914]" />
+                  <span>Acteurs principaux</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {displayCast.map((actor) =>
+                    onSearchActor ? (
+                      <button
+                        key={actor}
+                        type="button"
+                        onClick={() => onSearchActor(actor)}
+                        title={`Rechercher les films et séries de ${actor}`}
+                        className="cursor-pointer rounded-md border border-white/15 bg-black/55 px-2.5 py-1 text-[0.76rem] font-semibold text-zinc-100 transition-colors hover:border-[#e50914] hover:bg-[#e50914]/20 hover:text-white"
+                      >
+                        {actor}
+                      </button>
+                    ) : (
+                      <span
+                        key={actor}
+                        className="rounded-md border border-white/12 bg-black/50 px-2.5 py-1 text-[0.76rem] font-medium text-zinc-200"
+                      >
+                        {actor}
+                      </span>
+                    )
+                  )}
+                </div>
               </div>
             )}
 

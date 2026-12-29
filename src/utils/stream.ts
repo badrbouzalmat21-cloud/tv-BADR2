@@ -44,6 +44,10 @@ export function itemMatchesQuery(item: CatalogItem, rawQuery: string): boolean {
   if (item.director.toLowerCase().includes(q)) return true;
   if (String(item.year).includes(q)) return true;
   if (item.genre.toLowerCase().includes(q)) return true;
+  const cast = item.cast ?? [];
+  for (let i = 0; i < cast.length; i++) {
+    if (cast[i].toLowerCase().includes(q)) return true;
+  }
   const aliases = item.aliases ?? [];
   for (let i = 0; i < aliases.length; i++) {
     if (aliases[i].toLowerCase().includes(q)) return true;

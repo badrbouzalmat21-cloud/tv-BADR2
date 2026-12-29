@@ -234,6 +234,12 @@ export function LandscapeCard({
               {item.synopsis}
             </p>
           )}
+          {item.cast && item.cast.length > 0 && (
+            <p className="mt-1 truncate text-[0.6rem] text-zinc-400">
+              <span className="font-semibold text-zinc-300">Avec :</span>{" "}
+              {item.cast.slice(0, 2).join(", ")}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 pb-1 pt-1.5">

@@ -135,20 +135,24 @@ export function DownloadSheet({
     };
   }, [item, dlPack]);
 
-  // If a TV show has zero direct 1Flow links at all, auto-open Magnet tab so user gets working links immediately
+  // If a title has zero direct 1Flow links, auto-open Magnet tab so user gets working links immediately
   const autoSwitchedRef = useRef<string>("");
   useEffect(() => {
     if (!item || !dlPack) return;
     const key = `${item.type}:${item.id}:${initialSeason}:${initialEpisode}`;
     if (autoSwitchedRef.current === key) return;
     autoSwitchedRef.current = key;
+    const resolvedImdb = dlPack.imdb[`${item.type}:${item.id}`] || item.imdbId || "";
+    if (!resolvedImdb) return;
     if (item.type === "tv") {
       const exactKey = `tv:${item.id}:${initialSeason || 1}:${initialEpisode || 1}`;
       const hasExact = (dlPack.dl[exactKey]?.length ?? 0) > 0;
       const hasPack = (dlPack.dl[`tv:${item.id}:1:1`]?.length ?? 0) > 0;
-      if (!hasExact && !hasPack && dlPack.imdb[`tv:${item.id}`]) {
+      if (!hasExact && !hasPack) {
         setTab("magnet");
       }
+    } else if ((dlPack.dl[`movie:${item.id}`]?.length ?? 0) === 0) {
+      setTab("magnet");
     }
   }, [item, dlPack, initialSeason, initialEpisode]);
 
@@ -165,7 +169,7 @@ export function DownloadSheet({
       if (existing && !force) return;
 
       const imdbKey = `${item.type}:${item.id}`;
-      const imdb = dlPack.imdb[imdbKey];
+      const imdb = dlPack.imdb[imdbKey] || item.imdbId || "";
       if (!imdb) return;
 
       const idPath =
@@ -196,7 +200,7 @@ export function DownloadSheet({
       const existing = subsCacheRef.current[mediaKey];
       if (existing && !force) return;
 
-      const imdb = dlPack.imdb[`${item.type}:${item.id}`];
+      const imdb = dlPack.imdb[`${item.type}:${item.id}`] || item.imdbId || "";
       if (!imdb) return;
 
       const entry: SubsCacheEntry = { loading: true, items: [], error: "" };
@@ -266,7 +270,7 @@ export function DownloadSheet({
     return out;
   })();
 
-  const imdbId = dlPack?.imdb[`${item.type}:${item.id}`] ?? "";
+  const imdbId = dlPack?.imdb[`${item.type}:${item.id}`] || item.imdbId || "";
   const magnetEntry = magnetCacheRef.current[mediaKey];
   const subsEntry = subsCacheRef.current[mediaKey];
 
