@@ -90,7 +90,6 @@ function isHostAllowedForMessage(origin: string): boolean {
     lower.includes("viduki.") ||
     lower.includes("vidfast.") ||
     lower.includes("vidlink.") ||
-    lower.includes("vidnest.") ||
     lower.includes("vidrock.") ||
     lower.includes("vidzee.") ||
     lower.includes("framextv.")
@@ -437,7 +436,7 @@ export function TheaterPlayer({
     setPendingNextServer(null);
     setWatchdogResetTick((n) => n + 1);
     // Keep spinner brief so slow cross-origin onLoad never delays showing the player
-    const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 600);
+    const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 1200);
     return () => window.clearTimeout(spinnerTimer);
   }, [iframeKey]);
 
@@ -693,13 +692,13 @@ export function TheaterPlayer({
 
       {/* Video stage + fixed transparent TV-BADR watermark + Episodes drawer */}
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
-        {/* Fixed high-visibility 4K transparent vector TV-BADR watermark — adapts cleanly to every aspect ratio */}
-        <div className="theater-watermark pointer-events-none absolute z-[60] select-none">
+        {/* Fixed high-visibility 4K transparent vector TV-BADR watermark — sits clear below the player title/controls over the video frame */}
+        <div className="theater-watermark pointer-events-none absolute left-3.5 top-[68px] z-[60] select-none sm:left-5 sm:top-[78px]">
           <BrandLogo watermark />
         </div>
 
         {/* Fixed transparent 4K vector TB monogram watermark (bottom-right corner, both window & fullscreen) */}
-        <div className="theater-watermark-corner pointer-events-none absolute z-[60] select-none">
+        <div className="theater-watermark-corner pointer-events-none absolute bottom-3 right-3.5 z-[60] select-none sm:bottom-4 sm:right-5">
           <TbWatermark />
         </div>
 
