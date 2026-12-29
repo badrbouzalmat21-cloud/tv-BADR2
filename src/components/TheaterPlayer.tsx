@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   ArrowLeft,
   Download,
   ListVideo,
@@ -7,6 +8,7 @@ import {
   Minimize2,
   Play,
   RefreshCw,
+  Server,
   ShieldCheck,
   SkipForward,
   X,
@@ -27,7 +29,7 @@ import {
   parseRuntimeMinutes,
   type WatchProgressMap,
 } from "../utils/watchProgress";
-import { BrandLogo } from "./BrandLogo";
+import { BrandLogo, TbWatermark } from "./BrandLogo";
 
 const AUTO_FAILOVER_SECONDS = 20;
 
@@ -88,6 +90,7 @@ function isHostAllowedForMessage(origin: string): boolean {
     lower.includes("viduki.") ||
     lower.includes("vidfast.") ||
     lower.includes("vidlink.") ||
+    lower.includes("vidnest.") ||
     lower.includes("vidrock.") ||
     lower.includes("vidzee.") ||
     lower.includes("framextv.")
@@ -434,7 +437,7 @@ export function TheaterPlayer({
     setPendingNextServer(null);
     setWatchdogResetTick((n) => n + 1);
     // Keep spinner brief so slow cross-origin onLoad never delays showing the player
-    const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 1200);
+    const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 600);
     return () => window.clearTimeout(spinnerTimer);
   }, [iframeKey]);
 
@@ -594,8 +597,8 @@ export function TheaterPlayer({
   if (item.runtime) metaParts.push(item.runtime);
   metaParts.push(
     activeProvider === "p2"
-      ? `1Flow · ${activeFlowLabel}`
-      : `frameXTV · ${activeFrameLabel}`
+      ? `Source 1 · ${activeFlowLabel}`
+      : `Source 2 · ${activeFrameLabel}`
   );
 
   const currentProgressEntry = progressMap?.[`${item.type}:${item.id}`];
@@ -665,7 +668,7 @@ export function TheaterPlayer({
             type="button"
             onClick={handleDownloadClick}
             aria-label="Télécharger"
-            title="Liens de téléchargement (1Flow / Magnet sans pub)"
+            title="Liens de téléchargement (Direct / Magnet sans pub)"
             className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[7px] sm:border-[#30303b] sm:bg-[#17171d] sm:px-2.5 sm:text-[0.78rem] sm:font-semibold"
           >
             <Download className="h-4 w-4 shrink-0" />
@@ -690,9 +693,14 @@ export function TheaterPlayer({
 
       {/* Video stage + fixed transparent TV-BADR watermark + Episodes drawer */}
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
-        {/* Fixed high-visibility 4K transparent vector TV-BADR watermark — sits clear below the player title/controls over the video frame */}
-        <div className="theater-watermark pointer-events-none absolute left-3.5 top-[68px] z-[60] select-none sm:left-5 sm:top-[78px]">
+        {/* Fixed high-visibility 4K transparent vector TV-BADR watermark — adapts cleanly to every aspect ratio */}
+        <div className="theater-watermark pointer-events-none absolute z-[60] select-none">
           <BrandLogo watermark />
+        </div>
+
+        {/* Fixed transparent 4K vector TB monogram watermark (bottom-right corner, both window & fullscreen) */}
+        <div className="theater-watermark-corner pointer-events-none absolute z-[60] select-none">
+          <TbWatermark />
         </div>
 
         {/* Compact exit-fullscreen button centered at top (clear of title & Audio/Subtitles) */}
@@ -711,7 +719,7 @@ export function TheaterPlayer({
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-zinc-400">
             <div className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-[#e50914]" />
             <span className="text-[0.8rem]">
-              Chargement {activeProvider === "p2" ? `1Flow · ${activeFlowLabel}` : "frameXTV"}…
+              Chargement {activeProvider === "p2" ? `Source 1 · ${activeFlowLabel}` : `Source 2 · ${activeFrameLabel}`}…
             </span>
           </div>
         )}
@@ -913,28 +921,54 @@ export function TheaterPlayer({
           <button
             type="button"
             onClick={() => onProviderChange("p2")}
-            title="1Flow — serveurs scrapés depuis 1flow.st"
-            className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
+            title="Source 1 (avec pubs possibles)"
+            className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
               activeProvider === "p2"
                 ? "border-[#e50914] bg-[#e50914] text-white shadow-[0_4px_14px_rgba(229,9,20,0.35)]"
                 : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-white/30"
             }`}
           >
-            <span className="sm:hidden">1Flow</span>
-            <span className="hidden sm:inline">Source 1 · 1Flow</span>
+            <AlertCircle
+              className={`h-3.5 w-3.5 shrink-0 ${
+                activeProvider === "p2" ? "text-white" : "text-amber-400"
+              }`}
+            />
+            <span>Source 1</span>
+            <span
+              className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
+                activeProvider === "p2"
+                  ? "bg-black/25 text-white"
+                  : "bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              Ads
+            </span>
           </button>
           <button
             type="button"
             onClick={() => onProviderChange("p1")}
-            title="frameXTV — serveur de secours"
-            className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
+            title="Source 2 (sans publicité)"
+            className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
               activeProvider === "p1"
-                ? "border-[#e50914] bg-[#e50914] text-white shadow-[0_4px_14px_rgba(229,9,20,0.35)]"
-                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-white/30"
+                ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
+                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-emerald-500/45"
             }`}
           >
-            <span className="sm:hidden">frameXTV</span>
-            <span className="hidden sm:inline">Source 2 · frameXTV</span>
+            <ShieldCheck
+              className={`h-3.5 w-3.5 shrink-0 ${
+                activeProvider === "p1" ? "text-white" : "text-emerald-400"
+              }`}
+            />
+            <span>Source 2</span>
+            <span
+              className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
+                activeProvider === "p1"
+                  ? "bg-black/25 text-white"
+                  : "bg-emerald-500/15 text-emerald-300"
+              }`}
+            >
+              Aucune ads
+            </span>
           </button>
 
           <button
@@ -948,7 +982,7 @@ export function TheaterPlayer({
           </button>
 
           <span
-            title="Anti-pub ON · Strict actif en permanence (1Flow reste sans sandbox pour garantir la lecture)"
+            title="Anti-pub ON · Strict actif en permanence"
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/45 bg-emerald-950/50 px-2.5 py-1 text-[0.72rem] font-semibold text-emerald-300 sm:gap-1.5 sm:text-[0.76rem]"
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
@@ -992,8 +1026,9 @@ export function TheaterPlayer({
         {/* Restored Server Selector Row */}
         {activeProvider === "p2" ? (
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
-            <span className="mr-0.5 shrink-0 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
-              Serveur 1Flow
+            <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
+              <Server className="h-3.5 w-3.5 text-zinc-500" />
+              <span>Serveur</span>
             </span>
             {FLOW_PROVIDERS.map((srv) => {
               const isActive = srv.id === activeFlowServer;
@@ -1009,7 +1044,7 @@ export function TheaterPlayer({
                     onProviderChange("p2");
                     onFlowServerChange(srv.id);
                   }}
-                  title={`1Flow — ${srv.label}`}
+                  title={`Source 1 — ${srv.label}`}
                   className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
                     isActive
                       ? "border-[#e50914] bg-[#e50914] text-white"
@@ -1023,8 +1058,9 @@ export function TheaterPlayer({
           </div>
         ) : (
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
-            <span className="mr-0.5 shrink-0 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
-              Serveur
+            <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
+              <Server className="h-3.5 w-3.5 text-zinc-500" />
+              <span>Serveur</span>
             </span>
             {FRAME_SERVERS.map((srv) => {
               const isActive = srv.id === activeServer;
@@ -1036,11 +1072,11 @@ export function TheaterPlayer({
                     onProviderChange("p1");
                     onServerChange(srv.id);
                   }}
-                  title={`frameXTV — ${srv.label}`}
+                  title={`Source 2 — ${srv.label}`}
                   className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
                     isActive
-                      ? "border-[#e50914] bg-[#e50914] text-white"
-                      : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-zinc-500 hover:text-white"
+                      ? "border-emerald-500 bg-emerald-600 text-white"
+                      : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-emerald-500/45 hover:text-white"
                   }`}
                 >
                   {srv.label}

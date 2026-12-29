@@ -65,48 +65,48 @@ export const MAGNET_LIMIT = 60;
 
 export const FRAME_SERVERS = [
   { id: "", label: "Auto" },
-  { id: "vega", label: "Serveur A" },
+  { id: "sirius", label: "Serveur A" },
   { id: "nebula", label: "Serveur B" },
-  { id: "sirius", label: "Serveur C" },
-  { id: "solis", label: "Serveur D" },
+  { id: "solis", label: "Serveur C" },
+  { id: "vega", label: "Serveur D" },
 ] as const;
 
 export const FLOW_PROVIDERS: FlowProvider[] = [
   {
     "id": "MAIN_1",
     "label": "Main 1",
-    "movie": "https://www.vidy.st/movie/{id}?color=FF0000&overlay=true",
-    "tv": "https://www.vidy.st/tv/{id}/{s}/{e}?color=FF0000&episodeSelector=false&nextEpisode=false&autoplayNextEpisode=false&overlay=true"
-  },
-  {
-    "id": "MAIN_2",
-    "label": "Main 2",
     "movie": "https://www.viduki.net/1/movie/{id}?color=FF0000",
     "tv": "https://www.viduki.net/1/tv/{id}/{s}/{e}?color=FF0000"
   },
   {
+    "id": "MAIN_2",
+    "label": "Main 2",
+    "movie": "https://player.vidzee.wtf/embed/movie/{id}?color=FF0000",
+    "tv": "https://player.vidzee.wtf/embed/tv/{id}/{s}/{e}?color=FF0000"
+  },
+  {
     "id": "MAIN_3",
     "label": "Main 3",
-    "movie": "https://vidfast.vc/movie/{id}?autoPlay=true&title=true&poster=true&theme=FF0000",
-    "tv": "https://vidfast.vc/tv/{id}/{s}/{e}?autoPlay=true&title=true&poster=true&theme=FF0000&nextButton=false&autoNext=false"
+    "movie": "https://www.vidy.st/movie/{id}?color=FF0000",
+    "tv": "https://www.vidy.st/tv/{id}/{s}/{e}?color=FF0000&episodeSelector=false&nextEpisode=false&autoplayNextEpisode=false"
   },
   {
     "id": "MAIN_4",
     "label": "Main 4",
-    "movie": "https://vidlink.pro/movie/{id}?primaryColor=FF0000&secondaryColor=a2a2a2&iconColor=eefdec&icons=default&player=jw&title=true&poster=true&autoplay=true&nextbutton=false",
-    "tv": "https://vidlink.pro/tv/{id}/{s}/{e}?primaryColor=FF0000&secondaryColor=a2a2a2&iconColor=eefdec&icons=default&player=jw&title=true&poster=true&autoplay=true&nextbutton=false"
+    "movie": "https://vidlink.pro/movie/{id}?primaryColor=FF0000&autoplay=true&nextbutton=false",
+    "tv": "https://vidlink.pro/tv/{id}/{s}/{e}?primaryColor=FF0000&autoplay=true&nextbutton=false"
   },
   {
     "id": "MAIN_5",
     "label": "Main 5",
-    "movie": "https://vidrock.to/movie/{id}?theme=FF0000&autoplay=true&autonext=false&download=false&nextbutton=false&episodeselector=false",
-    "tv": "https://vidrock.to/tv/{id}/{s}/{e}?theme=FF0000&autoplay=true&autonext=false&download=false&nextbutton=false&episodeselector=false"
+    "movie": "https://vidnest.fun/movie/{id}",
+    "tv": "https://vidnest.fun/tv/{id}/{s}/{e}"
   },
   {
     "id": "MAIN_6",
     "label": "Main 6",
-    "movie": "https://player.vidzee.wtf/embed/movie/{id}?color=FF0000",
-    "tv": "https://player.vidzee.wtf/embed/tv/{id}/{s}/{e}?color=FF0000"
+    "movie": "https://vidfast.vc/movie/{id}?autoPlay=true&theme=FF0000",
+    "tv": "https://vidfast.vc/tv/{id}/{s}/{e}?autoPlay=true&theme=FF0000&nextButton=false&autoNext=false"
   },
   {
     "id": "MULTILANGUAGE",

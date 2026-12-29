@@ -78,9 +78,13 @@
 }
 
 .theater-watermark,
+.theater-watermark-corner,
 .theater-overlay.is-fullscreen .theater-watermark,
 .theater-overlay:fullscreen .theater-watermark,
-.theater-overlay:-webkit-full-screen .theater-watermark {
+.theater-overlay:-webkit-full-screen .theater-watermark,
+.theater-overlay.is-fullscreen .theater-watermark-corner,
+.theater-overlay:fullscreen .theater-watermark-corner,
+.theater-overlay:-webkit-full-screen .theater-watermark-corner {
   display: block !important;
   visibility: visible !important;
   opacity: 1 !important;
@@ -88,11 +92,50 @@
   pointer-events: none !important;
 }
 
+/* Adaptive corner placement for normal window mode (adapts to 16:9, 2.39:1, 4:3, mobile) */
+.theater-watermark {
+  left: clamp(12px, 1.4vw, 22px);
+  top: clamp(50px, 8.6%, 72px);
+}
+
+.theater-watermark-corner {
+  right: clamp(12px, 1.6vw, 24px);
+  bottom: clamp(44px, 7.2%, 62px);
+}
+
+/* Fullscreen: pin tightly to viewport corners so logo never floats into the center of the frame */
 .theater-overlay.is-fullscreen .theater-watermark,
 .theater-overlay:fullscreen .theater-watermark,
 .theater-overlay:-webkit-full-screen .theater-watermark {
-  left: 1.75rem !important;
-  top: max(84px, 14.5%) !important;
+  position: fixed !important;
+  left: clamp(16px, 1.6vw, 26px) !important;
+  top: clamp(56px, 7.4vh, 82px) !important;
+}
+
+.theater-overlay.is-fullscreen .theater-watermark-corner,
+.theater-overlay:fullscreen .theater-watermark-corner,
+.theater-overlay:-webkit-full-screen .theater-watermark-corner {
+  position: fixed !important;
+  right: clamp(16px, 1.8vw, 28px) !important;
+  bottom: clamp(46px, 6.2vh, 66px) !important;
+}
+
+@media (max-height: 500px) {
+  .theater-watermark,
+  .theater-overlay.is-fullscreen .theater-watermark,
+  .theater-overlay:fullscreen .theater-watermark,
+  .theater-overlay:-webkit-full-screen .theater-watermark {
+    left: 12px !important;
+    top: 46px !important;
+  }
+
+  .theater-watermark-corner,
+  .theater-overlay.is-fullscreen .theater-watermark-corner,
+  .theater-overlay:fullscreen .theater-watermark-corner,
+  .theater-overlay:-webkit-full-screen .theater-watermark-corner {
+    right: 12px !important;
+    bottom: 38px !important;
+  }
 }
 
 /* Smooth 1.5s 3D TV-BADR Intro Splash */

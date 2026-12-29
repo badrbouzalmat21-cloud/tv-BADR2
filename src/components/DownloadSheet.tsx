@@ -336,7 +336,7 @@ export function DownloadSheet({
             </div>
             <div className="mt-1 text-[0.75rem] text-zinc-400">
               {tab === "direct"
-                ? `Liens directs 1Flow${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""} — les langues détectées s'affichent sous chaque lien`
+                ? `Liens directs${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""} — les langues détectées s'affichent sous chaque lien`
                 : tab === "magnet"
                   ? `Sources Magnet (Torrentio · Comet)${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""}`
                   : `Sous-titres العربية (.srt UTF-8)${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""} — téléchargement direct 0 pub`}
@@ -472,8 +472,8 @@ export function DownloadSheet({
                 <div className="space-y-3 px-1 py-2">
                   <p className="text-[0.82rem] leading-relaxed text-zinc-400">
                     {isTv
-                      ? "Aucun lien direct 1Flow pour cette série — utilisez les liens Magnet qui couvrent toutes les saisons et épisodes."
-                      : "Aucun lien direct 1Flow pour ce film."}
+                      ? "Aucun lien direct pour cette série — utilisez les liens Magnet qui couvrent toutes les saisons et épisodes."
+                      : "Aucun lien direct pour ce film."}
                   </p>
                   <button
                     type="button"

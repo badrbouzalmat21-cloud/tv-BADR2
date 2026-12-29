@@ -57,8 +57,8 @@ export function BrandLogo({
         viewBox="0 0 170 44"
         shapeRendering="geometricPrecision"
         textRendering="geometricPrecision"
-        className="pointer-events-none block h-[30px] w-auto select-none sm:h-[36px] md:h-[40px] lg:h-[44px]"
-        style={{ background: "transparent" }}
+        className="pointer-events-none block w-auto select-none"
+        style={{ background: "transparent", height: "clamp(22px, 3.1vmin, 38px)" }}
       >
         <g opacity="0.82">
           <text
@@ -142,5 +142,46 @@ export function BrandLogo({
     >
       {inner}
     </button>
+  );
+}
+
+/**
+ * Crisp 4K transparent vector TB monogram (matches /icon-64.png with no black box)
+ * designed for the bottom-right corner of the video stream.
+ */
+export function TbWatermark() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 100 100"
+      shapeRendering="geometricPrecision"
+      className="pointer-events-none block select-none"
+      style={{
+        background: "transparent",
+        height: "clamp(24px, 3.2vmin, 40px)",
+        width: "clamp(24px, 3.2vmin, 40px)",
+      }}
+    >
+      <g opacity="0.86">
+        {/* Red T with diagonal play cuts */}
+        <path
+          d="M15 24 H64 L44 36 V69 L31 77 V36 H15 Z"
+          fill="#e50914"
+          stroke="rgba(0,0,0,0.45)"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+          paintOrder="stroke fill"
+        />
+        {/* White B forming the transparent center play-triangle cutout */}
+        <path
+          d="M64 24 C77 24 85 30 85 39 C85 45 81 49 75 51 C82 53 86 58 86 65 C86 73 78 79 65 79 H44 V65 L66 51 L44 36 Z"
+          fill="#ffffff"
+          stroke="rgba(0,0,0,0.45)"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+          paintOrder="stroke fill"
+        />
+      </g>
+    </svg>
   );
 }
