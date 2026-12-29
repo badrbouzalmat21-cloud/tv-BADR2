@@ -95,7 +95,7 @@
 /* Adaptive corner placement for normal window mode (adapts to 16:9, 2.39:1, 4:3, mobile) */
 .theater-watermark {
   left: clamp(12px, 1.4vw, 22px);
-  top: clamp(60px, 9%, 74px);
+  top: clamp(50px, 8.6%, 72px);
 }
 
 .theater-watermark-corner {

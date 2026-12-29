@@ -75,38 +75,38 @@ export const FLOW_PROVIDERS: FlowProvider[] = [
   {
     "id": "MAIN_1",
     "label": "Main 1",
-    "movie": "https://player.vidzee.wtf/embed/movie/{id}?color=FF0000",
-    "tv": "https://player.vidzee.wtf/embed/tv/{id}/{s}/{e}?color=FF0000"
-  },
-  {
-    "id": "MAIN_2",
-    "label": "Main 2",
-    "movie": "https://vidlink.pro/movie/{id}?primaryColor=FF0000&autoplay=true&nextbutton=false",
-    "tv": "https://vidlink.pro/tv/{id}/{s}/{e}?primaryColor=FF0000&autoplay=true&nextbutton=false"
-  },
-  {
-    "id": "MAIN_3",
-    "label": "Main 3",
-    "movie": "https://vidnest.fun/movie/{id}",
-    "tv": "https://vidnest.fun/tv/{id}/{s}/{e}"
-  },
-  {
-    "id": "MAIN_4",
-    "label": "Main 4",
-    "movie": "https://vidfast.vc/movie/{id}?autoPlay=true&theme=FF0000",
-    "tv": "https://vidfast.vc/tv/{id}/{s}/{e}?autoPlay=true&theme=FF0000&nextButton=false&autoNext=false"
-  },
-  {
-    "id": "MAIN_5",
-    "label": "Main 5",
     "movie": "https://www.viduki.net/1/movie/{id}?color=FF0000",
     "tv": "https://www.viduki.net/1/tv/{id}/{s}/{e}?color=FF0000"
   },
   {
-    "id": "MAIN_6",
-    "label": "Main 6",
+    "id": "MAIN_2",
+    "label": "Main 2",
+    "movie": "https://player.vidzee.wtf/embed/movie/{id}?color=FF0000",
+    "tv": "https://player.vidzee.wtf/embed/tv/{id}/{s}/{e}?color=FF0000"
+  },
+  {
+    "id": "MAIN_3",
+    "label": "Main 3",
     "movie": "https://www.vidy.st/movie/{id}?color=FF0000",
     "tv": "https://www.vidy.st/tv/{id}/{s}/{e}?color=FF0000&episodeSelector=false&nextEpisode=false&autoplayNextEpisode=false"
+  },
+  {
+    "id": "MAIN_4",
+    "label": "Main 4",
+    "movie": "https://vidlink.pro/movie/{id}?primaryColor=FF0000&autoplay=true&nextbutton=false",
+    "tv": "https://vidlink.pro/tv/{id}/{s}/{e}?primaryColor=FF0000&autoplay=true&nextbutton=false"
+  },
+  {
+    "id": "MAIN_5",
+    "label": "Main 5",
+    "movie": "https://vidnest.fun/movie/{id}",
+    "tv": "https://vidnest.fun/tv/{id}/{s}/{e}"
+  },
+  {
+    "id": "MAIN_6",
+    "label": "Main 6",
+    "movie": "https://vidfast.vc/movie/{id}?autoPlay=true&theme=FF0000",
+    "tv": "https://vidfast.vc/tv/{id}/{s}/{e}?autoPlay=true&theme=FF0000&nextButton=false&autoNext=false"
   },
   {
     "id": "MULTILANGUAGE",
