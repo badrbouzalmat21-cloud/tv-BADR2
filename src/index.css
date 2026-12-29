@@ -88,6 +88,13 @@
   pointer-events: none !important;
 }
 
+.theater-overlay.is-fullscreen .theater-watermark,
+.theater-overlay:fullscreen .theater-watermark,
+.theater-overlay:-webkit-full-screen .theater-watermark {
+  left: 1.75rem !important;
+  top: max(84px, 14.5%) !important;
+}
+
 /* Smooth 1.5s 3D TV-BADR Intro Splash */
 .intro-splash {
   perspective: 1100px;
