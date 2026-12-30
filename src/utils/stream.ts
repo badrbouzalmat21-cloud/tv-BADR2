@@ -1,11 +1,9 @@
 import {
-  FLOW_PROVIDERS,
   MAGNET_ADDONS,
   MAGNET_TRACKERS,
   TV_EPISODES,
   type CatalogItem,
   type DlDataPack,
-  type FlowProvider,
 } from "../data/catalog";
 
 export interface MagnetItem {
@@ -55,28 +53,20 @@ export function itemMatchesQuery(item: CatalogItem, rawQuery: string): boolean {
   return false;
 }
 
-export function getFlowProvider(pid: string): FlowProvider | null {
-  return FLOW_PROVIDERS.find((p) => p.id === pid) ?? null;
-}
+export type PlayerProvider = "p1" | "p2" | "p3";
 
-export function buildFlowUrl(
+export function buildCobaltUrl(
   id: string,
   season: number | "",
-  episode: number | "",
-  pid: string
+  episode: number | ""
 ): string {
-  const provider = getFlowProvider(pid) ?? FLOW_PROVIDERS[0];
-  if (!provider) return "";
+  const eid = encodeURIComponent(id);
   const isTv = Boolean(season && episode);
-  const tpl = isTv ? provider.tv || provider.movie : provider.movie || provider.tv;
-  if (!tpl) return "";
-  return tpl
-    .replace(/\{id\}/g, encodeURIComponent(id))
-    .replace(/\{s\}/g, encodeURIComponent(season || 1))
-    .replace(/\{e\}/g, encodeURIComponent(episode || 1));
+  if (isTv) {
+    return `https://cinesrc.st/embed/tv/${eid}?s=${encodeURIComponent(season || 1)}&e=${encodeURIComponent(episode || 1)}&color=%23FFD700`;
+  }
+  return `https://cinesrc.st/embed/movie/${eid}?color=%23FFD700`;
 }
-
-export type PlayerProvider = "p1" | "p2" | "p3";
 
 export function buildPlayerUrl(
   id: string,
@@ -85,7 +75,6 @@ export function buildPlayerUrl(
   provider: PlayerProvider,
   server: string,
   subLang: string,
-  flowServer: string,
   imdbId?: string
 ): string {
   const eid = encodeURIComponent(id);
@@ -99,7 +88,7 @@ export function buildPlayerUrl(
     return `https://vedge.cursed.st/movie/${encodeURIComponent(cleanImdb)}/master.m3u8`;
   }
   if (provider === "p2") {
-    return buildFlowUrl(id, isTv ? season : "", isTv ? episode : "", flowServer);
+    return buildCobaltUrl(id, isTv ? season : "", isTv ? episode : "");
   }
   const path = isTv
     ? `/embed/${eid}/${encodeURIComponent(season)}/${encodeURIComponent(episode)}`

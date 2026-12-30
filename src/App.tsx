@@ -23,8 +23,6 @@ import { LandscapeCard } from "./components/LandscapeCard";
 import { TheaterPlayer } from "./components/TheaterPlayer";
 import {
   CATALOG,
-  FLOW_PROVIDERS,
-  FLOW_SERVER_KEY,
   GENRES,
   HERO_KEYS,
   SUB_LANG_KEY,
@@ -40,7 +38,6 @@ import {
 import {
   copyToClipboard,
   getSavedArray,
-  getSavedString,
   itemMatchesQuery,
   setSavedArray,
   setSavedString,
@@ -126,12 +123,6 @@ export default function App() {
     loadWatchProgress()
   );
   const [activeSubLang, setActiveSubLang] = useState<string>("ar");
-  const [activeFlowServer, setActiveFlowServer] = useState<string>(() => {
-    const saved = getSavedString(FLOW_SERVER_KEY, "MAIN_1");
-    return FLOW_PROVIDERS.some((p) => p.id === saved)
-      ? saved
-      : FLOW_PROVIDERS[0]?.id ?? "MAIN_1";
-  });
   const [shieldMode] = useState<ShieldMode>("strict");
 
   const [activeProvider, setActiveProvider] = useState<PlayerProvider>("p3");
@@ -357,10 +348,6 @@ export default function App() {
   }, [activeSubLang]);
 
   useEffect(() => {
-    setSavedString(FLOW_SERVER_KEY, activeFlowServer);
-  }, [activeFlowServer]);
-
-  useEffect(() => {
     setSavedString(SHIELD_MODE_KEY, shieldMode);
   }, [shieldMode]);
 
@@ -453,11 +440,6 @@ export default function App() {
   const handlePlay = useCallback((item: CatalogItem, season = 1, episode = 1) => {
     setActiveProvider("p3");
     setActiveSubLang("ar");
-    setActiveFlowServer((prev) =>
-      FLOW_PROVIDERS.some((p) => p.id === prev)
-        ? prev
-        : FLOW_PROVIDERS[0]?.id ?? "MAIN_1"
-    );
     setPlaySeason(season);
     setPlayEpisode(episode);
     setPlayingItem(item);
@@ -1005,7 +987,6 @@ export default function App() {
         episode={playEpisode}
         activeProvider={activeProvider}
         activeServer={activeServer}
-        activeFlowServer={activeFlowServer}
         activeSubLang={activeSubLang}
         shieldMode={shieldMode}
         progressMap={watchProgress}
@@ -1016,7 +997,6 @@ export default function App() {
           if (provider === "p3") setActiveSubLang("ar");
         }}
         onServerChange={setActiveServer}
-        onFlowServerChange={setActiveFlowServer}
         onSubLangChange={() => setActiveSubLang("ar")}
         onShieldModeCycle={cycleShieldMode}
         onProgressUpdate={handleProgressUpdate}
@@ -1024,7 +1004,7 @@ export default function App() {
         onClose={() => setPlayingItem(null)}
       />
 
-      {/* Download Sheet (Direct 1Flow / Magnet) */}
+      {/* Download Sheet (Direct / Magnet) */}
       <DownloadSheet
         item={downloadState?.item ?? null}
         initialSeason={downloadState?.season ?? 1}

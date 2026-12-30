@@ -135,7 +135,7 @@ export function DownloadSheet({
     };
   }, [item, dlPack]);
 
-  // If a title has zero direct 1Flow links, auto-open Magnet tab so user gets working links immediately
+  // If a title has zero direct links, auto-open Magnet tab so user gets working links immediately
   const autoSwitchedRef = useRef<string>("");
   useEffect(() => {
     if (!item || !dlPack) return;
@@ -445,7 +445,7 @@ export function DownloadSheet({
             </div>
           )}
 
-          {/* Direct (1Flow) tab */}
+          {/* Direct tab */}
           {!dlLoading && !dlError && dlPack && tab === "direct" && (
             <>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-emerald-700/40 bg-emerald-950/30 px-3 py-2 text-[0.73rem] text-emerald-200">

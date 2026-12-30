@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Hls from "hls.js";
 import {
-  AlertCircle,
   ArrowLeft,
   Download,
   ExternalLink,
@@ -9,19 +8,15 @@ import {
   Maximize2,
   Minimize2,
   Play,
-  RefreshCw,
   Server,
   ShieldCheck,
   SkipForward,
   Subtitles,
   X,
 } from "lucide-react";
+import { FRAME_SERVERS, type CatalogItem } from "../data/catalog";
 import {
-  FLOW_PROVIDERS,
-  FRAME_SERVERS,
-  type CatalogItem,
-} from "../data/catalog";
-import {
+  COBALT_SANDBOX_FLAGS,
   SANDBOX_FLAGS,
   shouldSandboxIframe,
   useBlockedCount,
@@ -50,15 +45,12 @@ import {
 } from "../utils/watchProgress";
 import { BrandLogo, TbWatermark } from "./BrandLogo";
 
-const AUTO_FAILOVER_SECONDS = 20;
-
 interface TheaterPlayerProps {
   item: CatalogItem | null;
   season: number;
   episode: number;
   activeProvider: PlayerProvider;
   activeServer: string;
-  activeFlowServer: string;
   activeSubLang: string;
   shieldMode: ShieldMode;
   progressMap?: WatchProgressMap;
@@ -66,7 +58,6 @@ interface TheaterPlayerProps {
   onEpisodeChange: (episode: number) => void;
   onProviderChange: (provider: PlayerProvider) => void;
   onServerChange: (server: string) => void;
-  onFlowServerChange: (serverId: string) => void;
   onSubLangChange: (lang: string) => void;
   onShieldModeCycle: () => void;
   onProgressUpdate?: (
@@ -104,16 +95,7 @@ function getFsElement(): Element | null {
 function isHostAllowedForMessage(origin: string): boolean {
   if (!origin) return false;
   const lower = origin.toLowerCase();
-  return (
-    lower.includes("vidy.") ||
-    lower.includes("viduki.") ||
-    lower.includes("vidfast.") ||
-    lower.includes("vidlink.") ||
-    lower.includes("vidnest.") ||
-    lower.includes("vidrock.") ||
-    lower.includes("vidzee.") ||
-    lower.includes("framextv.")
-  );
+  return lower.includes("cinesrc.") || lower.includes("framextv.");
 }
 
 function extractProgressRatio(raw: unknown): number | null {
@@ -156,112 +138,12 @@ function extractMessageEventText(raw: unknown): string {
   }
 }
 
-interface WatchdogButtonProps {
-  active: boolean;
-  autoFailover: boolean;
-  watchdogStopped: boolean;
-  failoverExhausted: boolean;
-  hasPendingPrompt: boolean;
-  episodesOpen: boolean;
-  resetToken: string;
-  onTimeout: () => void;
-  onToggle: () => void;
-}
-
-function WatchdogButton({
-  active,
-  autoFailover,
-  watchdogStopped,
-  failoverExhausted,
-  hasPendingPrompt,
-  episodesOpen,
-  resetToken,
-  onTimeout,
-  onToggle,
-}: WatchdogButtonProps) {
-  const [countdown, setCountdown] = useState<number>(AUTO_FAILOVER_SECONDS);
-  const onTimeoutRef = useRef(onTimeout);
-  onTimeoutRef.current = onTimeout;
-
-  useEffect(() => {
-    setCountdown(AUTO_FAILOVER_SECONDS);
-  }, [resetToken, autoFailover, watchdogStopped]);
-
-  useEffect(() => {
-    if (
-      !active ||
-      !autoFailover ||
-      watchdogStopped ||
-      failoverExhausted ||
-      hasPendingPrompt ||
-      episodesOpen
-    ) {
-      return;
-    }
-
-    const tick = window.setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(tick);
-          onTimeoutRef.current();
-          return AUTO_FAILOVER_SECONDS;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => window.clearInterval(tick);
-  }, [
-    active,
-    autoFailover,
-    watchdogStopped,
-    failoverExhausted,
-    hasPendingPrompt,
-    episodesOpen,
-    resetToken,
-  ]);
-
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      title="Après 20s sans signal de lecture, propose de changer de serveur (ne saute jamais sans votre clic)"
-      className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:text-[0.76rem] ${
-        autoFailover
-          ? "border-sky-500/55 bg-sky-950/45 text-sky-200 hover:border-sky-400"
-          : "border-[#30303b] bg-[#17171d] text-zinc-400 hover:border-zinc-500"
-      }`}
-    >
-      <RefreshCw
-        className={`h-3 w-3 shrink-0 ${
-          autoFailover && !watchdogStopped && !failoverExhausted && !hasPendingPrompt
-            ? "animate-spin"
-            : ""
-        }`}
-        style={{ animationDuration: "3s" }}
-      />
-      <span className="tabular-nums">
-        {!autoFailover
-          ? "Alerte 20s OFF"
-          : failoverExhausted
-            ? "Tous testés"
-            : hasPendingPrompt
-              ? "En attente…"
-              : watchdogStopped
-                ? "Alerte 20s ON"
-                : `Check · ${countdown}s`}
-      </span>
-    </button>
-  );
-}
-
 export function TheaterPlayer({
   item,
   season,
   episode,
   activeProvider,
   activeServer,
-  activeFlowServer,
   activeSubLang,
   shieldMode,
   progressMap,
@@ -269,7 +151,6 @@ export function TheaterPlayer({
   onEpisodeChange,
   onProviderChange,
   onServerChange,
-  onFlowServerChange,
   onSubLangChange,
   onShieldModeCycle,
   onProgressUpdate,
@@ -287,7 +168,6 @@ export function TheaterPlayer({
   const cjSubUrlRef = useRef<string>("");
   const cjSubTokenRef = useRef<number>(0);
   const fsExitTimerRef = useRef<number | null>(null);
-  const triedServersRef = useRef<Set<string>>(new Set());
   const receivedRealProgressRef = useRef(false);
   const openTimestampRef = useRef<number>(Date.now());
   const lastReportedRef = useRef<number>(0);
@@ -297,15 +177,6 @@ export function TheaterPlayer({
   const [frameLoaded, setFrameLoaded] = useState(false);
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [drawerSeason, setDrawerSeason] = useState(season);
-  const [autoFailover, setAutoFailover] = useState(true);
-  const [watchdogStopped, setWatchdogStopped] = useState(false);
-  const [failoverExhausted, setFailoverExhausted] = useState(false);
-  const [watchdogResetTick, setWatchdogResetTick] = useState(0);
-  const [pendingNextServer, setPendingNextServer] = useState<{
-    id: string;
-    label: string;
-    reason: "slow" | "error";
-  } | null>(null);
   const [cjImdbId, setCjImdbId] = useState<string>("");
   const [cjImdbResolved, setCjImdbResolved] = useState<boolean>(false);
   const [cjLoading, setCjLoading] = useState<boolean>(false);
@@ -322,6 +193,7 @@ export function TheaterPlayer({
   const drawerEpCount = isTv ? counts[safeDrawerSeason - 1] || 1 : 0;
 
   const isCinejoy = activeProvider === "p3";
+  const isCobalt = activeProvider === "p2";
   const cjStreamUrl =
     item && cjImdbId
       ? buildVedgeUrl(cjImdbId, isTv ? "tv" : "movie", isTv ? season : "", isTv ? episode : "")
@@ -340,7 +212,6 @@ export function TheaterPlayer({
           activeProvider,
           activeServer,
           "ar",
-          activeFlowServer,
           cjImdbId
         )
       : "";
@@ -358,84 +229,13 @@ export function TheaterPlayer({
     setEpisodesOpen(false);
   }, [item?.id, item?.type]);
 
-  // Find the next untried 1Flow server candidate without switching automatically
-  const findNextFlowCandidate = useCallback(() => {
-    const currentIdx = FLOW_PROVIDERS.findIndex((p) => p.id === activeFlowServer);
-    const startIdx = currentIdx >= 0 ? currentIdx : 0;
-    const tried = triedServersRef.current;
-    for (let step = 1; step <= FLOW_PROVIDERS.length; step++) {
-      const candidate = FLOW_PROVIDERS[(startIdx + step) % FLOW_PROVIDERS.length];
-      if (candidate && candidate.id !== activeFlowServer && !tried.has(candidate.id)) {
-        return candidate;
-      }
-    }
-    return null;
-  }, [activeFlowServer]);
-
-  // Ask user permission before switching servers (never silently skip)
-  const requestSwitchPermission = useCallback(
-    (reason: "slow" | "error") => {
-      const candidate = findNextFlowCandidate();
-      if (!candidate) {
-        setFailoverExhausted(true);
-        setWatchdogStopped(true);
-        setPendingNextServer(null);
-        return;
-      }
-      setWatchdogStopped(true);
-      setPendingNextServer({ id: candidate.id, label: candidate.label, reason });
-    },
-    [findNextFlowCandidate]
-  );
-
-  // Switch immediately when user clicks a button
-  const switchToNextFlowServer = useCallback(
-    (manual = false) => {
-      setPendingNextServer(null);
-      if (manual) {
-        triedServersRef.current.clear();
-        setFailoverExhausted(false);
-      } else {
-        triedServersRef.current.add(activeFlowServer);
-      }
-      const currentIdx = FLOW_PROVIDERS.findIndex((p) => p.id === activeFlowServer);
-      const startIdx = currentIdx >= 0 ? currentIdx : 0;
-
-      if (!manual) {
-        for (let step = 1; step <= FLOW_PROVIDERS.length; step++) {
-          const candidate = FLOW_PROVIDERS[(startIdx + step) % FLOW_PROVIDERS.length];
-          if (candidate && !triedServersRef.current.has(candidate.id)) {
-            onFlowServerChange(candidate.id);
-            return true;
-          }
-        }
-        setFailoverExhausted(true);
-        setWatchdogStopped(true);
-        return false;
-      }
-
-      const next = FLOW_PROVIDERS[(startIdx + 1) % FLOW_PROVIDERS.length];
-      if (next) {
-        onFlowServerChange(next.id);
-        return true;
-      }
-      return false;
-    },
-    [activeFlowServer, onFlowServerChange]
-  );
-
-  // Reset tried servers & progress tracking whenever the selected title/episode changes
+  // Reset progress tracking whenever the selected title/episode changes
   const titleKey = item ? `${item.type}:${item.id}:${season}:${episode}` : "";
   const prevTitleKeyRef = useRef<string>("");
   useEffect(() => {
-    triedServersRef.current.clear();
     receivedRealProgressRef.current = false;
     openTimestampRef.current = Date.now();
     lastReportedRef.current = 0;
-    setFailoverExhausted(false);
-    setWatchdogStopped(false);
-    setPendingNextServer(null);
-    setWatchdogResetTick((n) => n + 1);
     const prevKey = prevTitleKeyRef.current;
     prevTitleKeyRef.current = titleKey;
     // Skip duplicate progress write when opening from App.handlePlay (which already saves 0.06)
@@ -881,13 +681,10 @@ export function TheaterPlayer({
     [cjSubOptions, cjSubLangResolved, attachCinejoyTrack]
   );
 
-  // Reset spinner + start fresh 20s check only when iframe URL/sandbox actually changes
+  // Reset spinner only when iframe URL/sandbox actually changes
   useEffect(() => {
     if (isCinejoy || !iframeKey) return;
     setFrameLoaded(false);
-    setWatchdogStopped(false);
-    setPendingNextServer(null);
-    setWatchdogResetTick((n) => n + 1);
     // Keep spinner brief so slow cross-origin onLoad never delays showing the player
     const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 600);
     return () => window.clearTimeout(spinnerTimer);
@@ -923,51 +720,14 @@ export function TheaterPlayer({
         ratio !== null
       ) {
         setFrameLoaded(true);
-        setWatchdogStopped(true);
-        setPendingNextServer(null);
-        setFailoverExhausted(false);
-        return;
       }
-
-      if (
-        activeProvider === "p2" &&
-        autoFailover &&
-        !failoverExhausted &&
-        (text.includes('"event":"error"') ||
-          text.includes('"event":"fatal"') ||
-          text.includes("source_error") ||
-          text.includes("video_error"))
-      ) {
-        requestSwitchPermission("error");
-      }
-    };
-
-    // If user clicks inside the video iframe, window loses focus to the iframe -> assume player is active & cancel skip prompt
-    const onBlur = () => {
-      window.setTimeout(() => {
-        if (iframeRef.current && document.activeElement === iframeRef.current) {
-          setWatchdogStopped(true);
-          setPendingNextServer(null);
-        }
-      }, 80);
     };
 
     window.addEventListener("message", onMessage);
-    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("message", onMessage);
-      window.removeEventListener("blur", onBlur);
     };
-  }, [
-    item,
-    season,
-    episode,
-    activeProvider,
-    autoFailover,
-    failoverExhausted,
-    onProgressUpdate,
-    requestSwitchPermission,
-  ]);
+  }, [item, season, episode, onProgressUpdate]);
 
   useEffect(() => {
     let lastRedirectAt = 0;
@@ -1119,35 +879,29 @@ export function TheaterPlayer({
   };
 
   const handleNextServer = () => {
-    if (activeProvider === "p2") {
-      switchToNextFlowServer(true);
-    } else if (activeProvider === "p1") {
+    if (activeProvider === "p1") {
       const idx = FRAME_SERVERS.findIndex((s) => s.id === activeServer);
       const next = FRAME_SERVERS[(idx + 1) % FRAME_SERVERS.length];
       if (next) onServerChange(next.id);
     }
   };
 
-  const activeFlowLabel =
-    FLOW_PROVIDERS.find((p) => p.id === activeFlowServer)?.label ??
-    FLOW_PROVIDERS[0]?.label ??
-    "Main 1";
   const activeFrameLabel =
     FRAME_SERVERS.find((s) => s.id === activeServer)?.label ?? "Auto";
 
   const activeProviderLabel =
     activeProvider === "p3"
       ? "Source 1"
-      : activeProvider === "p1"
-        ? `Source 2 · ${activeFrameLabel}`
-        : `Source 3 · ${activeFlowLabel}`;
+      : activeProvider === "p2"
+        ? "Source 2 · Cobalt"
+        : `Source 3 · ${activeFrameLabel}`;
 
   const activeMobileLabel =
     activeProvider === "p3"
       ? "Source 1"
       : activeProvider === "p1"
         ? activeFrameLabel
-        : activeFlowLabel;
+        : "Cobalt";
 
   const metaParts = [isTv ? "Série" : "Film", item.year, item.genre, `★ ${item.rating}`];
   if (isTv) metaParts.push(`S${season} · E${episode}`);
@@ -1207,7 +961,7 @@ export function TheaterPlayer({
             </button>
           )}
 
-          {!isCinejoy && (
+          {activeProvider === "p1" && (
             <button
               type="button"
               onClick={handleNextServer}
@@ -1363,55 +1117,18 @@ export function TheaterPlayer({
               title={item.title}
               loading="eager"
               onLoad={() => setFrameLoaded(true)}
-              onError={() => {
-                if (activeProvider === "p2" && autoFailover && !failoverExhausted) {
-                  requestSwitchPermission("error");
-                }
-              }}
               className="absolute inset-0 z-10 block h-full w-full border-0 bg-black"
-              allow="autoplay; encrypted-media; picture-in-picture; screen-wake-lock"
-              referrerPolicy="no-referrer"
-              {...(useSandbox ? { sandbox: SANDBOX_FLAGS } : {})}
+              allow={
+                isCobalt
+                  ? "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  : "autoplay; encrypted-media; picture-in-picture; screen-wake-lock"
+              }
+              referrerPolicy={isCobalt ? "origin" : "no-referrer"}
+              {...(useSandbox
+                ? { sandbox: isCobalt ? COBALT_SANDBOX_FLAGS : SANDBOX_FLAGS }
+                : {})}
             />
           </>
-        )}
-
-        {/* Permission prompt after 20s or server error — never skips without user click */}
-        {pendingNextServer && activeProvider === "p2" && !episodesOpen && (
-          <div
-            role="alert"
-            className="absolute bottom-3 left-1/2 z-30 flex w-[min(94%,540px)] -translate-x-1/2 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/20 bg-[#101016]/95 px-4 py-2.5 shadow-2xl shadow-black/85 backdrop-blur-md sm:flex-nowrap"
-          >
-            <div className="min-w-0 flex-1 text-[0.78rem] leading-snug text-zinc-100">
-              <strong className="font-bold text-white">
-                {pendingNextServer.reason === "error"
-                  ? "Erreur détectée sur ce serveur."
-                  : "Aucun signal de lecture après 20s."}
-              </strong>{" "}
-              <span className="text-zinc-300">
-                Passer à <strong className="text-white">{pendingNextServer.label}</strong> ?
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => switchToNextFlowServer(false)}
-                className="cursor-pointer whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-3 py-1.5 text-[0.76rem] font-bold text-white transition-colors hover:bg-[#c90812]"
-              >
-                Passer à {pendingNextServer.label}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPendingNextServer(null);
-                  setWatchdogStopped(true);
-                }}
-                className="cursor-pointer whitespace-nowrap rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-[0.75rem] font-semibold text-zinc-200 transition-colors hover:border-white/40 hover:text-white"
-              >
-                Rester ici
-              </button>
-            </div>
-          </div>
         )}
 
         {/* Luxury Slide-Over Episodes Drawer (TV Series) */}
@@ -1580,8 +1297,34 @@ export function TheaterPlayer({
           </button>
           <button
             type="button"
+            onClick={() => onProviderChange("p2")}
+            title="Source 2 — Cobalt (sans publicité)"
+            className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
+              activeProvider === "p2"
+                ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
+                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-emerald-500/45"
+            }`}
+          >
+            <ShieldCheck
+              className={`h-3.5 w-3.5 shrink-0 ${
+                activeProvider === "p2" ? "text-white" : "text-emerald-400"
+              }`}
+            />
+            <span>Source 2</span>
+            <span
+              className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
+                activeProvider === "p2"
+                  ? "bg-black/25 text-white"
+                  : "bg-emerald-500/15 text-emerald-300"
+              }`}
+            >
+              Aucune ads
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => onProviderChange("p1")}
-            title="Source 2 (sans publicité)"
+            title="Source 3 (sans publicité)"
             className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
               activeProvider === "p1"
                 ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
@@ -1593,7 +1336,7 @@ export function TheaterPlayer({
                 activeProvider === "p1" ? "text-white" : "text-emerald-400"
               }`}
             />
-            <span>Source 2</span>
+            <span>Source 3</span>
             <span
               className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
                 activeProvider === "p1"
@@ -1604,34 +1347,8 @@ export function TheaterPlayer({
               Aucune ads
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => onProviderChange("p2")}
-            title="Source 3 (avec pubs possibles)"
-            className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
-              activeProvider === "p2"
-                ? "border-[#e50914] bg-[#e50914] text-white shadow-[0_4px_14px_rgba(229,9,20,0.35)]"
-                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-white/30"
-            }`}
-          >
-            <AlertCircle
-              className={`h-3.5 w-3.5 shrink-0 ${
-                activeProvider === "p2" ? "text-white" : "text-amber-400"
-              }`}
-            />
-            <span>Source 3</span>
-            <span
-              className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
-                activeProvider === "p2"
-                  ? "bg-black/25 text-white"
-                  : "bg-amber-500/15 text-amber-300"
-              }`}
-            >
-              Ads
-            </span>
-          </button>
 
-          {!isCinejoy && (
+          {activeProvider === "p1" && (
             <button
               type="button"
               onClick={handleNextServer}
@@ -1656,33 +1373,6 @@ export function TheaterPlayer({
               </span>
             )}
           </span>
-
-          {activeProvider === "p2" && (
-            <WatchdogButton
-              active={Boolean(item) && activeProvider === "p2"}
-              autoFailover={autoFailover}
-              watchdogStopped={watchdogStopped}
-              failoverExhausted={failoverExhausted}
-              hasPendingPrompt={Boolean(pendingNextServer)}
-              episodesOpen={episodesOpen}
-              resetToken={`${iframeKey}|${watchdogResetTick}`}
-              onTimeout={() => requestSwitchPermission("slow")}
-              onToggle={() => {
-                setAutoFailover((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    setWatchdogStopped(false);
-                    setFailoverExhausted(false);
-                    setPendingNextServer(null);
-                    setWatchdogResetTick((n) => n + 1);
-                  } else {
-                    setPendingNextServer(null);
-                  }
-                  return next;
-                });
-              }}
-            />
-          )}
         </div>
 
         {/* Restored Server / Subtitles Selector Row */}
@@ -1719,37 +1409,12 @@ export function TheaterPlayer({
               </span>
             )}
           </div>
-        ) : activeProvider === "p2" ? (
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
-            <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
-              <Server className="h-3.5 w-3.5 text-zinc-500" />
-              <span>Serveur</span>
+        ) : isCobalt ? (
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
+            <span className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 text-[0.74rem] font-medium text-zinc-400">
+              <Subtitles className="h-3.5 w-3.5 text-zinc-500" />
+              <span>Sous-titres : menu CC du lecteur</span>
             </span>
-            {FLOW_PROVIDERS.map((srv) => {
-              const isActive = srv.id === activeFlowServer;
-              return (
-                <button
-                  key={srv.id}
-                  type="button"
-                  onClick={() => {
-                    triedServersRef.current.clear();
-                    setFailoverExhausted(false);
-                    setWatchdogStopped(false);
-                    setWatchdogResetTick((n) => n + 1);
-                    onProviderChange("p2");
-                    onFlowServerChange(srv.id);
-                  }}
-                  title={`Source 3 — ${srv.label}`}
-                  className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
-                    isActive
-                      ? "border-[#e50914] bg-[#e50914] text-white"
-                      : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-zinc-500 hover:text-white"
-                  }`}
-                >
-                  {srv.label}
-                </button>
-              );
-            })}
           </div>
         ) : (
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
@@ -1767,7 +1432,7 @@ export function TheaterPlayer({
                     onProviderChange("p1");
                     onServerChange(srv.id);
                   }}
-                  title={`Source 2 — ${srv.label}`}
+                  title={`Source 3 — ${srv.label}`}
                   className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
                     isActive
                       ? "border-emerald-500 bg-emerald-600 text-white"

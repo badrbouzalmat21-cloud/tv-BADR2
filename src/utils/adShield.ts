@@ -7,6 +7,9 @@ export const SHIELD_MODE_KEY = "tv_badr_shield_mode_v1";
 export const SANDBOX_FLAGS =
   "allow-scripts allow-same-origin allow-forms allow-presentation allow-pointer-lock";
 
+export const COBALT_SANDBOX_FLAGS =
+  "allow-scripts allow-same-origin allow-forms allow-presentation";
+
 const AD_PARAM_NAMES = new Set([
   "utm_source",
   "utm_medium",
@@ -90,11 +93,9 @@ export function shouldSandboxIframe(
   _mode: ShieldMode,
   provider: "p1" | "p2" | "p3"
 ): boolean {
-  // 1Flow embeds (vidy.st, viduki, vidfast, vidlink, vidrock, vidzee) refuse sandboxed iframes
-  if (provider === "p2") return false;
   // Source 1 (Cinejoy/vedge) uses a native <video> element, never an iframe
   if (provider === "p3") return false;
-  // Anti-pub stays permanently ON: frameXTV is always sandboxed
+  // Anti-pub stays permanently ON: Source 2 (Cobalt) and Source 3 (frameXTV) are always sandboxed
   return true;
 }
 
