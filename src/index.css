@@ -78,14 +78,18 @@
 }
 
 .theater-overlay video::cue {
-  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+  font-family: "Cairo", "Tajawal", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
   color: #fff;
-  background: rgba(0, 0, 0, 0.74);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  background: rgba(0, 0, 0, 0.76);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  unicode-bidi: plaintext;
 }
 
 .theater-overlay video::cue(:lang(ar)) {
+  direction: rtl;
+  unicode-bidi: plaintext;
   font-weight: 600;
+  line-height: 1.45;
 }
 
 .theater-watermark,
@@ -101,6 +105,13 @@
   opacity: 1 !important;
   z-index: 2147483647 !important;
   pointer-events: none !important;
+  transform: translate3d(0, 0, 0) !important;
+  -webkit-transform: translate3d(0, 0, 0) !important;
+  will-change: transform, opacity !important;
+  backface-visibility: hidden !important;
+  -webkit-backface-visibility: hidden !important;
+  isolation: isolate !important;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)) !important;
 }
 
 /* Adaptive corner placement for normal window mode (adapts to 16:9, 2.39:1, 4:3, mobile) */
@@ -114,13 +125,14 @@
   bottom: clamp(44px, 7.2%, 62px);
 }
 
-/* Fullscreen: pin tightly to viewport corners so logo never floats into the center of the frame */
+/* Fullscreen: pin tightly to viewport corners and stay painted over hardware-accelerated video */
 .theater-overlay.is-fullscreen .theater-watermark,
 .theater-overlay:fullscreen .theater-watermark,
 .theater-overlay:-webkit-full-screen .theater-watermark {
   position: fixed !important;
   left: clamp(16px, 1.6vw, 26px) !important;
   top: clamp(56px, 7.4vh, 82px) !important;
+  animation: wmLayerKeepAlive 1.5s linear infinite !important;
 }
 
 .theater-overlay.is-fullscreen .theater-watermark-corner,
@@ -129,6 +141,37 @@
   position: fixed !important;
   right: clamp(16px, 1.8vw, 28px) !important;
   bottom: clamp(46px, 6.2vh, 66px) !important;
+  animation: wmLayerKeepAlive 1.5s linear infinite !important;
+}
+
+/* Prevents Chromium DirectComposition from demoting watermark overlay when native controls fade out */
+@keyframes wmLayerKeepAlive {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 0.01px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.theater-overlay video::-webkit-media-controls-fullscreen-button {
+  display: none !important;
+}
+
+/* Source 1 native <video>: lift TB corner watermark clearly above control bar & ⋮ menu */
+.theater-overlay.is-native-video .theater-watermark-corner {
+  right: clamp(14px, 1.6vw, 26px);
+  bottom: clamp(72px, 12%, 96px);
+}
+
+.theater-overlay.is-native-video.is-fullscreen .theater-watermark-corner,
+.theater-overlay.is-native-video:fullscreen .theater-watermark-corner,
+.theater-overlay.is-native-video:-webkit-full-screen .theater-watermark-corner {
+  right: clamp(16px, 1.8vw, 28px) !important;
+  bottom: clamp(76px, 11vh, 100px) !important;
 }
 
 @media (max-height: 500px) {
@@ -146,6 +189,14 @@
   .theater-overlay:-webkit-full-screen .theater-watermark-corner {
     right: 12px !important;
     bottom: 38px !important;
+  }
+
+  .theater-overlay.is-native-video .theater-watermark-corner,
+  .theater-overlay.is-native-video.is-fullscreen .theater-watermark-corner,
+  .theater-overlay.is-native-video:fullscreen .theater-watermark-corner,
+  .theater-overlay.is-native-video:-webkit-full-screen .theater-watermark-corner {
+    right: 12px !important;
+    bottom: 66px !important;
   }
 }
 

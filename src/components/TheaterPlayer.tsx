@@ -31,8 +31,12 @@ import {
   buildCinejoyWatchUrl,
   buildVedgeUrl,
   CJ_SUB_LABELS,
-  loadBestCinejoySubtitle,
+  countArabicCues,
+  formatSubOptionLabel,
+  getCinejoySubOptions,
+  loadCinejoySubtitleCandidate,
   resolveItemImdbId,
+  type CinejoySubCandidate,
 } from "../utils/cinejoy";
 import {
   buildPlayerUrl,
@@ -282,12 +286,14 @@ export function TheaterPlayer({
   const cjSubTrackRef = useRef<HTMLTrackElement | null>(null);
   const cjSubUrlRef = useRef<string>("");
   const cjSubTokenRef = useRef<number>(0);
+  const fsExitTimerRef = useRef<number | null>(null);
   const triedServersRef = useRef<Set<string>>(new Set());
   const receivedRealProgressRef = useRef(false);
   const openTimestampRef = useRef<number>(Date.now());
   const lastReportedRef = useRef<number>(0);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fsExitVisible, setFsExitVisible] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [drawerSeason, setDrawerSeason] = useState(season);
@@ -305,6 +311,9 @@ export function TheaterPlayer({
   const [cjLoading, setCjLoading] = useState<boolean>(false);
   const [cjError, setCjError] = useState<string | null>(null);
   const [cjSubStatus, setCjSubStatus] = useState<string>("");
+  const [cjSubOptions, setCjSubOptions] = useState<CinejoySubCandidate[]>([]);
+  const [cjSubLangResolved, setCjSubLangResolved] = useState<string>("ar");
+  const [cjSubIdx, setCjSubIdx] = useState<number>(0);
   const blockedCount = useBlockedCount();
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
@@ -528,38 +537,61 @@ export function TheaterPlayer({
     }
   }, []);
 
-  const destroyCinejoyPlayer = useCallback(() => {
-    cjSubTokenRef.current += 1;
-    if (cjLoadTimerRef.current !== null) {
-      window.clearTimeout(cjLoadTimerRef.current);
-      cjLoadTimerRef.current = null;
-    }
-    if (hlsRef.current) {
-      try {
-        hlsRef.current.destroy();
-      } catch {
-        // ignore
+  const destroyCinejoyPlayer = useCallback(
+    (clearSubs = true) => {
+      if (clearSubs) cjSubTokenRef.current += 1;
+      if (cjLoadTimerRef.current !== null) {
+        window.clearTimeout(cjLoadTimerRef.current);
+        cjLoadTimerRef.current = null;
       }
-      hlsRef.current = null;
-    }
-    clearCinejoyTrack();
-    setCjSubStatus("");
+      if (hlsRef.current) {
+        try {
+          hlsRef.current.destroy();
+        } catch {
+          // ignore
+        }
+        hlsRef.current = null;
+      }
+      if (clearSubs) {
+        clearCinejoyTrack();
+        setCjSubStatus("");
+        setCjSubOptions([]);
+        setCjSubIdx(0);
+      }
+      const video = videoRef.current;
+      if (video) {
+        try {
+          video.pause();
+          video.removeAttribute("src");
+          video.load();
+        } catch {
+          // ignore
+        }
+      }
+    },
+    [clearCinejoyTrack]
+  );
+
+  // Re-assert the active subtitle track mode (used after HLS attach/start/play)
+  const ensureActiveSubShowing = useCallback(() => {
     const video = videoRef.current;
-    if (video) {
-      try {
-        video.pause();
-        video.removeAttribute("src");
-        video.load();
-      } catch {
-        // ignore
+    const track = cjSubTrackRef.current;
+    if (!video || !track || !track.parentNode) return;
+    try {
+      for (let i = 0; i < video.textTracks.length; i++) {
+        const tt = video.textTracks[i];
+        tt.mode = tt === track.track ? "showing" : "disabled";
       }
+      track.track.mode = "showing";
+    } catch {
+      // ignore
     }
-  }, [clearCinejoyTrack]);
+  }, []);
 
   // Mount / destroy Source 1 (Cinejoy/vedge) HLS player
   useEffect(() => {
     if (!item || !isCinejoy) {
-      destroyCinejoyPlayer();
+      destroyCinejoyPlayer(true);
       setCjError(null);
       setCjLoading(false);
       return;
@@ -572,7 +604,7 @@ export function TheaterPlayer({
     }
 
     if (!cjStreamUrl) {
-      destroyCinejoyPlayer();
+      destroyCinejoyPlayer(true);
       setCjLoading(false);
       setCjError("identifiant IMDB introuvable");
       return;
@@ -581,7 +613,8 @@ export function TheaterPlayer({
     const video = videoRef.current;
     if (!video) return;
 
-    destroyCinejoyPlayer();
+    // Preserve any in-flight/loaded subtitles when initializing the HLS stream
+    destroyCinejoyPlayer(false);
     setCjError(null);
     setCjLoading(true);
 
@@ -600,7 +633,7 @@ export function TheaterPlayer({
       if (failed || disposed) return;
       failed = true;
       clearLoading();
-      destroyCinejoyPlayer();
+      destroyCinejoyPlayer(true);
       setCjError(reason || "");
       const doc = document as FullscreenDocument;
       if (getFsElement()) {
@@ -625,10 +658,19 @@ export function TheaterPlayer({
       }
     };
 
-    const onLoadedData = () => clearLoading();
-    const onPlaying = () => clearLoading();
+    const onLoadedData = () => {
+      clearLoading();
+      ensureActiveSubShowing();
+    };
+    const onPlaying = () => {
+      clearLoading();
+      ensureActiveSubShowing();
+    };
     const onVideoError = () => fail("erreur vidéo");
-    const onNativeMetadata = () => clearLoading();
+    const onNativeMetadata = () => {
+      clearLoading();
+      ensureActiveSubShowing();
+    };
 
     video.addEventListener("loadeddata", onLoadedData);
     video.addEventListener("playing", onPlaying);
@@ -636,11 +678,33 @@ export function TheaterPlayer({
 
     if (Hls.isSupported()) {
       try {
-        const hls = new Hls({ enableWorker: true, backBufferLength: 90 });
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          startLevel: -1,
+          abrEwmaDefaultEstimate: 1_500_000,
+          capLevelToPlayerSize: true,
+          startFragPrefetch: true,
+          maxBufferLength: 20,
+          maxMaxBufferLength: 45,
+          maxBufferHole: 0.4,
+          backBufferLength: 20,
+          nudgeMaxRetry: 5,
+          manifestLoadingTimeOut: 7000,
+          manifestLoadingMaxRetry: 2,
+          manifestLoadingRetryDelay: 200,
+          levelLoadingTimeOut: 7000,
+          levelLoadingMaxRetry: 2,
+          levelLoadingRetryDelay: 200,
+          fragLoadingTimeOut: 10000,
+          fragLoadingMaxRetry: 3,
+          fragLoadingRetryDelay: 200,
+        });
         hlsRef.current = hls;
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           clearLoading();
           tryPlay();
+          window.setTimeout(ensureActiveSubShowing, 150);
         });
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (!data || !data.fatal) return;
@@ -675,7 +739,7 @@ export function TheaterPlayer({
     cjLoadTimerRef.current = window.setTimeout(() => {
       if (disposed || failed) return;
       if (video.readyState < 2) fail("délai dépassé");
-    }, 25000);
+    }, 15000);
 
     return () => {
       disposed = true;
@@ -683,85 +747,139 @@ export function TheaterPlayer({
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("error", onVideoError);
       video.removeEventListener("loadedmetadata", onNativeMetadata);
-      destroyCinejoyPlayer();
+      destroyCinejoyPlayer(false);
     };
-  }, [item, isCinejoy, cjImdbResolved, cjStreamUrl, season, episode, destroyCinejoyPlayer]);
+  }, [
+    item,
+    isCinejoy,
+    cjImdbResolved,
+    cjStreamUrl,
+    season,
+    episode,
+    destroyCinejoyPlayer,
+    ensureActiveSubShowing,
+  ]);
 
-  // Load & attach Source 1 subtitles (AR / FR / EN / Off) without reloading video
+  // Attach a VTT subtitle string cleanly onto Source 1 <video>
+  const attachCinejoyTrack = useCallback(
+    (vtt: string, lang: string): boolean => {
+      const video = videoRef.current;
+      if (!video) return false;
+      clearCinejoyTrack();
+      let blobUrl = "";
+      try {
+        blobUrl = URL.createObjectURL(
+          new Blob([vtt], { type: "text/vtt;charset=utf-8" })
+        );
+      } catch {
+        return false;
+      }
+      cjSubUrlRef.current = blobUrl;
+      const track = document.createElement("track");
+      track.kind = "subtitles";
+      track.label = CJ_SUB_LABELS[lang] || lang.toUpperCase();
+      track.srclang = lang;
+      track.src = blobUrl;
+      track.default = true;
+      video.appendChild(track);
+      cjSubTrackRef.current = track;
+      const enable = () => {
+        if (cjSubTrackRef.current !== track || !track.parentNode) return;
+        ensureActiveSubShowing();
+      };
+      track.addEventListener("load", enable);
+      enable();
+      window.setTimeout(enable, 120);
+      window.setTimeout(enable, 450);
+      return true;
+    },
+    [clearCinejoyTrack, ensureActiveSubShowing]
+  );
+
+  // Always load ALL Arabic subtitle choices from the Source 1 provider (in parallel with HLS)
   useEffect(() => {
-    if (!item || !isCinejoy || cjError || !cjStreamUrl) {
+    void activeSubLang;
+    void onSubLangChange;
+    if (!item || !isCinejoy || cjError) {
       return;
     }
     const token = ++cjSubTokenRef.current;
-    if (!activeSubLang || activeSubLang === "off") {
-      clearCinejoyTrack();
-      setCjSubStatus("");
-      return;
-    }
 
-    const req = activeSubLang.toUpperCase();
-    setCjSubStatus(`Sous-titres ${req}…`);
+    setCjSubStatus("Sous-titres AR…");
+    setCjSubOptions([]);
+    setCjSubIdx(0);
     let disposed = false;
-    let enableTimer: number | null = null;
 
-    loadBestCinejoySubtitle(
-      item,
-      season,
-      episode,
-      activeSubLang,
-      () => disposed || token !== cjSubTokenRef.current
-    )
-      .then((resolved) => {
-        if (disposed || token !== cjSubTokenRef.current) return;
-        const video = videoRef.current;
-        if (!video) return;
-        if (!resolved) {
+    const isCancelled = () => disposed || token !== cjSubTokenRef.current;
+
+    getCinejoySubOptions(item, season, episode, "ar")
+      .then(async (group) => {
+        if (isCancelled()) return;
+        if (!group || group.options.length === 0) {
           clearCinejoyTrack();
-          setCjSubStatus(`Sous-titres ${req} indisponibles`);
+          setCjSubStatus("Sous-titres AR indisponibles");
+          return;
+        }
+        setCjSubOptions(group.options);
+        setCjSubLangResolved("ar");
+
+        // Auto-load the best working Arabic track with real Arabic dialogue cues (>= 5 cues)
+        let fallbackIdx = -1;
+        let fallbackVtt = "";
+        for (let i = 0; i < group.options.length; i++) {
+          if (isCancelled()) return;
+          const vtt = await loadCinejoySubtitleCandidate(group.options[i], isCancelled);
+          if (isCancelled() || !vtt) continue;
+          const arCueCount = countArabicCues(vtt);
+          if (arCueCount >= 5) {
+            if (attachCinejoyTrack(vtt, "ar")) {
+              setCjSubIdx(i);
+              setCjSubStatus(`AR ${i + 1}/${group.options.length} ✓`);
+              return;
+            }
+          } else if (fallbackIdx === -1 && arCueCount > 0) {
+            fallbackIdx = i;
+            fallbackVtt = vtt;
+          }
+        }
+        if (fallbackIdx !== -1 && attachCinejoyTrack(fallbackVtt, "ar")) {
+          setCjSubIdx(fallbackIdx);
+          setCjSubStatus(`AR ${fallbackIdx + 1}/${group.options.length} ✓`);
           return;
         }
         clearCinejoyTrack();
-        let blobUrl = "";
-        try {
-          blobUrl = URL.createObjectURL(
-            new Blob([resolved.vtt], { type: "text/vtt;charset=utf-8" })
-          );
-        } catch {
-          setCjSubStatus(`Sous-titres ${req} indisponibles`);
-          return;
-        }
-        cjSubUrlRef.current = blobUrl;
-        const track = document.createElement("track");
-        track.kind = "subtitles";
-        track.label = CJ_SUB_LABELS[resolved.lang] || resolved.lang.toUpperCase();
-        track.srclang = resolved.lang;
-        track.src = blobUrl;
-        track.default = true;
-        video.appendChild(track);
-        cjSubTrackRef.current = track;
-        const enable = () => {
-          if (cjSubTrackRef.current !== track || !track.parentNode) return;
-          try {
-            track.track.mode = "showing";
-          } catch {
-            // ignore
-          }
-        };
-        track.addEventListener("load", enable);
-        enable();
-        enableTimer = window.setTimeout(enable, 120);
-        setCjSubStatus(resolved.status);
+        setCjSubStatus("Sous-titres AR indisponibles");
       })
       .catch(() => {
-        if (disposed || token !== cjSubTokenRef.current) return;
-        setCjSubStatus(`Sous-titres ${req} indisponibles`);
+        if (isCancelled()) return;
+        setCjSubStatus("Sous-titres AR indisponibles");
       });
 
     return () => {
       disposed = true;
-      if (enableTimer !== null) window.clearTimeout(enableTimer);
     };
-  }, [item, isCinejoy, cjError, cjStreamUrl, season, episode, activeSubLang, clearCinejoyTrack]);
+  }, [item, isCinejoy, cjError, season, episode, activeSubLang, onSubLangChange, clearCinejoyTrack, attachCinejoyTrack]);
+
+  // Switch between provider subtitle choices (AR 1, AR 2, AR 3...) instantaneously via LRU cache
+  const handleSelectSubOption = useCallback(
+    async (nextIdx: number) => {
+      const cand = cjSubOptions[nextIdx];
+      if (!cand) return;
+      const token = ++cjSubTokenRef.current;
+      const lang = cjSubLangResolved;
+      setCjSubIdx(nextIdx);
+      setCjSubStatus(`Chargement ${lang.toUpperCase()} ${nextIdx + 1}/${cjSubOptions.length}…`);
+      const isCancelled = () => token !== cjSubTokenRef.current;
+      const vtt = await loadCinejoySubtitleCandidate(cand, isCancelled);
+      if (isCancelled()) return;
+      if (vtt && attachCinejoyTrack(vtt, lang)) {
+        setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1}/${cjSubOptions.length} ✓`);
+      } else {
+        setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1} indisponible`);
+      }
+    },
+    [cjSubOptions, cjSubLangResolved, attachCinejoyTrack]
+  );
 
   // Reset spinner + start fresh 20s check only when iframe URL/sandbox actually changes
   useEffect(() => {
@@ -852,8 +970,61 @@ export function TheaterPlayer({
   ]);
 
   useEffect(() => {
+    let lastRedirectAt = 0;
     const onFsChange = () => {
-      setIsFullscreen(Boolean(getFsElement()));
+      const fsEl = getFsElement();
+      // If fullscreen targets the bare <video> element (native button, shortcut, or extension),
+      // sibling watermarks are hidden behind the Top Layer. Immediately swap fullscreen to the overlay.
+      if (fsEl && videoRef.current && fsEl === videoRef.current && overlayRef.current) {
+        const now = Date.now();
+        if (now - lastRedirectAt < 800) return;
+        lastRedirectAt = now;
+        const overlayEl = overlayRef.current as FullscreenElement;
+        const doc = document as FullscreenDocument;
+        const requestOverlay = () => {
+          try {
+            return (
+              overlayEl.requestFullscreen?.() ??
+              overlayEl.webkitRequestFullscreen?.() ??
+              overlayEl.msRequestFullscreen?.()
+            );
+          } catch {
+            return undefined;
+          }
+        };
+        const exitAndEnterOverlay = () => {
+          try {
+            const exitPromise =
+              document.exitFullscreen?.() ??
+              doc.webkitExitFullscreen?.() ??
+              doc.msExitFullscreen?.();
+            if (exitPromise && typeof exitPromise.then === "function") {
+              exitPromise
+                .then(() => {
+                  const p = requestOverlay();
+                  if (p && typeof p.catch === "function") p.catch(() => {});
+                })
+                .catch(() => {});
+            } else {
+              window.setTimeout(() => {
+                const p = requestOverlay();
+                if (p && typeof p.catch === "function") p.catch(() => {});
+              }, 30);
+            }
+          } catch {
+            // ignore
+          }
+        };
+
+        const directSwap = requestOverlay();
+        if (directSwap && typeof directSwap.catch === "function") {
+          directSwap.catch(exitAndEnterOverlay);
+        } else {
+          exitAndEnterOverlay();
+        }
+        return;
+      }
+      setIsFullscreen(Boolean(fsEl));
     };
     document.addEventListener("fullscreenchange", onFsChange);
     document.addEventListener("webkitfullscreenchange", onFsChange);
@@ -862,6 +1033,42 @@ export function TheaterPlayer({
       document.removeEventListener("webkitfullscreenchange", onFsChange);
     };
   }, []);
+
+  // Show "Quitter plein écran" briefly (2s) on entering fullscreen or user activity, then hide it
+  useEffect(() => {
+    const clearHideTimer = () => {
+      if (fsExitTimerRef.current !== null) {
+        window.clearTimeout(fsExitTimerRef.current);
+        fsExitTimerRef.current = null;
+      }
+    };
+
+    if (!isFullscreen) {
+      clearHideTimer();
+      setFsExitVisible(false);
+      return;
+    }
+
+    const scheduleHide = () => {
+      clearHideTimer();
+      setFsExitVisible(true);
+      fsExitTimerRef.current = window.setTimeout(() => {
+        setFsExitVisible(false);
+        fsExitTimerRef.current = null;
+      }, 2000);
+    };
+
+    scheduleHide();
+
+    const onActivity = () => scheduleHide();
+    const events: (keyof WindowEventMap)[] = ["mousemove", "pointermove", "touchstart", "keydown"];
+    events.forEach((evt) => window.addEventListener(evt, onActivity, { passive: true }));
+
+    return () => {
+      clearHideTimer();
+      events.forEach((evt) => window.removeEventListener(evt, onActivity));
+    };
+  }, [isFullscreen]);
 
   if (!item) return null;
 
@@ -957,7 +1164,7 @@ export function TheaterPlayer({
       aria-label="Lecteur vidéo"
       className={`theater-overlay fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col overflow-hidden bg-black ${
         isFullscreen ? "is-fullscreen" : ""
-      }`}
+      } ${isCinejoy ? "is-native-video" : ""}`}
     >
       {/* Top bar — sleek single-row app bar on mobile, spacious bar on desktop */}
       <div className="theater-top flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#09090d] px-2.5 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:gap-3 sm:px-4 sm:py-2.5">
@@ -1051,13 +1258,17 @@ export function TheaterPlayer({
           <TbWatermark />
         </div>
 
-        {/* Compact exit-fullscreen button centered at top (clear of title & Audio/Subtitles) */}
+        {/* Compact exit-fullscreen button centered at top — auto-hides after 2s, watermarks stay visible */}
         {isFullscreen && (
           <button
             type="button"
             onClick={toggleFullscreen}
             aria-label="Quitter le plein écran"
-            className="absolute left-1/2 top-3 z-[60] -translate-x-1/2 cursor-pointer rounded-full border border-white/25 bg-black/55 px-3.5 py-1.5 text-[0.76rem] font-semibold text-white/85 opacity-75 shadow-lg backdrop-blur-md transition-all hover:border-[#e50914] hover:bg-[#e50914] hover:text-white hover:opacity-100"
+            className={`absolute left-1/2 top-3 z-[60] -translate-x-1/2 rounded-full border border-white/25 bg-black/55 px-3.5 py-1.5 text-[0.76rem] font-semibold text-white/90 shadow-lg backdrop-blur-md transition-opacity duration-300 hover:border-[#e50914] hover:bg-[#e50914] hover:text-white ${
+              fsExitVisible
+                ? "cursor-pointer opacity-85 hover:opacity-100"
+                : "pointer-events-none opacity-0"
+            }`}
           >
             Quitter plein écran
           </button>
@@ -1068,10 +1279,16 @@ export function TheaterPlayer({
             <video
               ref={videoRef}
               controls
+              controlsList="nofullscreen"
               autoPlay
               playsInline
               preload="auto"
               poster={item.posterUrl || undefined}
+              onDoubleClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleFullscreen();
+              }}
               onTimeUpdate={(e) => {
                 if (!onProgressUpdate) return;
                 const v = e.currentTarget;
@@ -1475,18 +1692,27 @@ export function TheaterPlayer({
               <Subtitles className="h-3.5 w-3.5 text-zinc-500" />
               <span>Sous-titres</span>
             </span>
-            <select
-              value={activeSubLang}
-              onChange={(e) => onSubLangChange(e.target.value)}
-              aria-label="Langue des sous-titres"
-              title="Sous-titres de la Source 1 (AR / FR / EN)"
-              className="min-h-[32px] shrink-0 cursor-pointer rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.74rem] font-semibold text-white outline-none transition-colors hover:border-emerald-500/45 focus:border-emerald-500"
+            <span
+              title="Sous-titres arabes activés automatiquement sur Source 1"
+              className="inline-flex min-h-[32px] shrink-0 items-center rounded-[7px] border border-emerald-500/45 bg-emerald-950/45 px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-200"
             >
-              <option value="ar">Sous-titres : AR</option>
-              <option value="fr">Sous-titres : FR</option>
-              <option value="en">Sous-titres : EN</option>
-              <option value="off">Sous-titres : Off</option>
-            </select>
+              العربية · AR
+            </span>
+            {cjSubOptions.length > 1 && (
+              <select
+                value={cjSubIdx}
+                onChange={(e) => handleSelectSubOption(Number(e.target.value))}
+                aria-label="Choix de sous-titres"
+                title={`Choisir parmi les ${cjSubOptions.length} sous-titres ${cjSubLangResolved.toUpperCase()} disponibles`}
+                className="min-h-[32px] max-w-[230px] shrink-0 cursor-pointer rounded-[7px] border border-emerald-500/40 bg-[#17171d] px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-100 outline-none transition-colors hover:border-emerald-400 focus:border-emerald-400"
+              >
+                {cjSubOptions.map((opt, idx) => (
+                  <option key={opt.url} value={idx}>
+                    {formatSubOptionLabel(opt, idx, cjSubLangResolved)}
+                  </option>
+                ))}
+              </select>
+            )}
             {cjSubStatus && (
               <span className="whitespace-nowrap text-[0.72rem] font-semibold text-emerald-300">
                 {cjSubStatus}

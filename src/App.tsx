@@ -125,10 +125,7 @@ export default function App() {
   const [watchProgress, setWatchProgress] = useState<WatchProgressMap>(() =>
     loadWatchProgress()
   );
-  const [activeSubLang, setActiveSubLang] = useState<string>(() => {
-    const saved = getSavedString(SUB_LANG_KEY, "ar");
-    return ["ar", "fr", "en", "off"].includes(saved) ? saved : "ar";
-  });
+  const [activeSubLang, setActiveSubLang] = useState<string>("ar");
   const [activeFlowServer, setActiveFlowServer] = useState<string>(() => {
     const saved = getSavedString(FLOW_SERVER_KEY, "MAIN_1");
     return FLOW_PROVIDERS.some((p) => p.id === saved)
@@ -455,6 +452,7 @@ export default function App() {
 
   const handlePlay = useCallback((item: CatalogItem, season = 1, episode = 1) => {
     setActiveProvider("p3");
+    setActiveSubLang("ar");
     setActiveFlowServer((prev) =>
       FLOW_PROVIDERS.some((p) => p.id === prev)
         ? prev
@@ -1013,10 +1011,13 @@ export default function App() {
         progressMap={watchProgress}
         onSeasonChange={setPlaySeason}
         onEpisodeChange={setPlayEpisode}
-        onProviderChange={setActiveProvider}
+        onProviderChange={(provider) => {
+          setActiveProvider(provider);
+          if (provider === "p3") setActiveSubLang("ar");
+        }}
         onServerChange={setActiveServer}
         onFlowServerChange={setActiveFlowServer}
-        onSubLangChange={setActiveSubLang}
+        onSubLangChange={() => setActiveSubLang("ar")}
         onShieldModeCycle={cycleShieldMode}
         onProgressUpdate={handleProgressUpdate}
         onOpenDownload={handleOpenDownload}
