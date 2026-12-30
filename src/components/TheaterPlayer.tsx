@@ -26,12 +26,14 @@ import {
   buildCinejoyWatchUrl,
   buildVedgeUrl,
   CJ_SUB_LABELS,
-  countArabicCues,
+  formatShortDuration,
   formatSubOptionLabel,
   getCinejoySubOptions,
-  loadCinejoySubtitleCandidate,
+  loadCinejoySubtitleWithStats,
   resolveItemImdbId,
+  scoreTimingAgainstDuration,
   type CinejoySubCandidate,
+  type SubtitleTimingStats,
 } from "../utils/cinejoy";
 import {
   buildPlayerUrl,
@@ -167,6 +169,11 @@ export function TheaterPlayer({
   const cjSubTrackRef = useRef<HTMLTrackElement | null>(null);
   const cjSubUrlRef = useRef<string>("");
   const cjSubTokenRef = useRef<number>(0);
+  const userPickedSubRef = useRef<boolean>(false);
+  const cjLoadedByIdxRef = useRef<Map<number, { vtt: string; stats: SubtitleTimingStats }>>(new Map());
+  const cjCurrentStatsRef = useRef<SubtitleTimingStats | null>(null);
+  const cjOptionsRef = useRef<CinejoySubCandidate[]>([]);
+  const cjSubIdxRef = useRef<number>(0);
   const fsExitTimerRef = useRef<number | null>(null);
   const receivedRealProgressRef = useRef(false);
   const openTimestampRef = useRef<number>(Date.now());
@@ -354,6 +361,11 @@ export function TheaterPlayer({
       }
       if (clearSubs) {
         clearCinejoyTrack();
+        userPickedSubRef.current = false;
+        cjLoadedByIdxRef.current.clear();
+        cjCurrentStatsRef.current = null;
+        cjOptionsRef.current = [];
+        cjSubIdxRef.current = 0;
         setCjSubStatus("");
         setCjSubOptions([]);
         setCjSubIdx(0);
@@ -560,12 +572,42 @@ export function TheaterPlayer({
     ensureActiveSubShowing,
   ]);
 
-  // Attach a VTT subtitle string cleanly onto Source 1 <video>
+  // Attach a VTT subtitle string cleanly onto Source 1 <video> with forced cue redraw
   const attachCinejoyTrack = useCallback(
-    (vtt: string, lang: string): boolean => {
+    (vtt: string, lang: string, choiceIdx = 0, forceRefresh = false): boolean => {
       const video = videoRef.current;
       if (!video) return false;
-      clearCinejoyTrack();
+
+      const prevUrl = cjSubUrlRef.current;
+      const prevTrack = cjSubTrackRef.current;
+
+      // Disable and remove every previous <track> so stale cues never linger on switch
+      if (prevTrack) {
+        try {
+          prevTrack.track.mode = "disabled";
+        } catch {
+          // ignore
+        }
+        try {
+          prevTrack.parentNode?.removeChild(prevTrack);
+        } catch {
+          // ignore
+        }
+        cjSubTrackRef.current = null;
+      }
+      video.querySelectorAll("track").forEach((t) => {
+        try {
+          if (t.track) t.track.mode = "disabled";
+        } catch {
+          // ignore
+        }
+        try {
+          t.parentNode?.removeChild(t);
+        } catch {
+          // ignore
+        }
+      });
+
       let blobUrl = "";
       try {
         blobUrl = URL.createObjectURL(
@@ -575,35 +617,132 @@ export function TheaterPlayer({
         return false;
       }
       cjSubUrlRef.current = blobUrl;
+
+      const baseLabel = CJ_SUB_LABELS[lang] || lang.toUpperCase();
       const track = document.createElement("track");
       track.kind = "subtitles";
-      track.label = CJ_SUB_LABELS[lang] || lang.toUpperCase();
+      // Unique label per choice forces browsers to treat it as a fresh track instead of reusing cache
+      track.label = `${baseLabel} #${choiceIdx + 1}`;
       track.srclang = lang;
       track.src = blobUrl;
       track.default = true;
       video.appendChild(track);
       cjSubTrackRef.current = track;
-      const enable = () => {
+
+      const activateFresh = () => {
         if (cjSubTrackRef.current !== track || !track.parentNode) return;
-        ensureActiveSubShowing();
+        try {
+          for (let i = 0; i < video.textTracks.length; i++) {
+            const tt = video.textTracks[i];
+            if (tt !== track.track) tt.mode = "disabled";
+          }
+          if (forceRefresh) {
+            track.track.mode = "hidden";
+          }
+          track.track.mode = "showing";
+        } catch {
+          // ignore
+        }
       };
-      track.addEventListener("load", enable);
-      enable();
-      window.setTimeout(enable, 120);
-      window.setTimeout(enable, 450);
+
+      track.addEventListener("load", activateFresh);
+      activateFresh();
+      window.setTimeout(activateFresh, 60);
+      window.setTimeout(activateFresh, 260);
+
+      // Revoke the previous blob URL after the browser finishes attaching the new track
+      if (prevUrl && prevUrl !== blobUrl) {
+        window.setTimeout(() => {
+          try {
+            URL.revokeObjectURL(prevUrl);
+          } catch {
+            // ignore
+          }
+        }, 400);
+      }
       return true;
     },
-    [clearCinejoyTrack, ensureActiveSubShowing]
+    []
   );
 
-  // Always load ALL Arabic subtitle choices from the Source 1 provider (in parallel with HLS)
+  // Pick the best loaded Arabic track using video duration when available
+  const pickBestLoadedSub = useCallback(
+    (
+      loadedMap: Map<number, { vtt: string; stats: SubtitleTimingStats }>,
+      durationSec: number
+    ): { idx: number; entry: { vtt: string; stats: SubtitleTimingStats }; score: number } | null => {
+      let best: { idx: number; entry: { vtt: string; stats: SubtitleTimingStats }; score: number } | null = null;
+      const entries = [...loadedMap.entries()].sort((a, b) => a[0] - b[0]);
+      for (const [idx, entry] of entries) {
+        if (entry.stats.arabicChars < 20 || entry.stats.cueCount < 5) continue;
+        const baseOrderBonus = Math.max(0, 6 - idx * 0.5);
+        const timingScore = scoreTimingAgainstDuration(entry.stats, durationSec) + baseOrderBonus;
+        if (!best || timingScore > best.score) {
+          best = { idx, entry, score: timingScore };
+        }
+      }
+      return best;
+    },
+    []
+  );
+
+  const alignSubWithVideoDuration = useCallback(() => {
+    if (userPickedSubRef.current) return;
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration) || video.duration < 60) return;
+    const loadedMap = cjLoadedByIdxRef.current;
+    if (loadedMap.size < 2) return;
+    const total = cjOptionsRef.current.length;
+    if (total === 0) return;
+
+    const currentStats = cjCurrentStatsRef.current;
+    const currentScore = currentStats
+      ? scoreTimingAgainstDuration(currentStats, video.duration)
+      : -1000;
+
+    const best = pickBestLoadedSub(loadedMap, video.duration);
+    if (!best || best.idx === cjSubIdxRef.current) return;
+
+    const bestRawScore = scoreTimingAgainstDuration(best.entry.stats, video.duration);
+    // Swap automatically only when the current track clearly mismatches duration (or is far worse)
+    if (currentScore < 0 && bestRawScore > currentScore + 15) {
+      if (attachCinejoyTrack(best.entry.vtt, "ar", best.idx, true)) {
+        cjSubIdxRef.current = best.idx;
+        cjCurrentStatsRef.current = best.entry.stats;
+        setCjSubIdx(best.idx);
+        const durTag = formatShortDuration(best.entry.stats.dialogueLastSec);
+        setCjSubStatus(`AR ${best.idx + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
+      }
+    }
+  }, [attachCinejoyTrack, pickBestLoadedSub]);
+
+  // Re-check subtitle timing once HLS reports the real episode duration (zero delay to stream start)
   useEffect(() => {
-    void activeSubLang;
-    void onSubLangChange;
+    if (!isCinejoy || !isTv) return;
+    const video = videoRef.current;
+    if (!video) return;
+    const onDurationReady = () => alignSubWithVideoDuration();
+    video.addEventListener("loadedmetadata", onDurationReady);
+    video.addEventListener("durationchange", onDurationReady);
+    return () => {
+      video.removeEventListener("loadedmetadata", onDurationReady);
+      video.removeEventListener("durationchange", onDurationReady);
+    };
+  }, [isCinejoy, isTv, alignSubWithVideoDuration]);
+
+  // Load distinct Arabic subtitle choices from Source 1 (strictly keyed on media identity — never parent re-renders!)
+  const itemId = item?.id ?? "";
+  const itemType = item?.type ?? "movie";
+  useEffect(() => {
     if (!item || !isCinejoy || cjError) {
       return;
     }
     const token = ++cjSubTokenRef.current;
+    userPickedSubRef.current = false;
+    cjLoadedByIdxRef.current.clear();
+    cjCurrentStatsRef.current = null;
+    cjOptionsRef.current = [];
+    cjSubIdxRef.current = 0;
 
     setCjSubStatus("Sous-titres AR…");
     setCjSubOptions([]);
@@ -620,60 +759,149 @@ export function TheaterPlayer({
           setCjSubStatus("Sous-titres AR indisponibles");
           return;
         }
+        const total = group.options.length;
+        cjOptionsRef.current = group.options;
         setCjSubOptions(group.options);
         setCjSubLangResolved("ar");
 
-        // Auto-load the best working Arabic track with real Arabic dialogue cues (>= 5 cues)
-        let fallbackIdx = -1;
-        let fallbackVtt = "";
-        for (let i = 0; i < group.options.length; i++) {
-          if (isCancelled()) return;
-          const vtt = await loadCinejoySubtitleCandidate(group.options[i], isCancelled);
-          if (isCancelled() || !vtt) continue;
-          const arCueCount = countArabicCues(vtt);
-          if (arCueCount >= 5) {
-            if (attachCinejoyTrack(vtt, "ar")) {
-              setCjSubIdx(i);
-              setCjSubStatus(`AR ${i + 1}/${group.options.length} ✓`);
-              return;
+        const loadedMap = cjLoadedByIdxRef.current;
+        let attachedAny = false;
+
+        // First: probe top candidates fast in parallel (up to 8 on TV, 4 on movies) so we never stall on dead mirrors
+        const batchSize = item.type === "tv" ? Math.min(8, total) : Math.min(4, total);
+        const batchPromises = group.options.slice(0, batchSize).map((cand, idx) =>
+          loadCinejoySubtitleWithStats(cand, isCancelled).then((res) => {
+            if (isCancelled() || !res) return null;
+            if (res.stats.arabicChars < 20) return null;
+            loadedMap.set(idx, res);
+
+            // Attach the very first valid Arabic track immediately for instant subtitle display
+            if (!attachedAny && !userPickedSubRef.current && res.stats.cueCount >= 5) {
+              const videoDur = videoRef.current?.duration ?? 0;
+              const quickScore = scoreTimingAgainstDuration(res.stats, videoDur);
+              if (quickScore >= -25 || idx === 0) {
+                if (attachCinejoyTrack(res.vtt, "ar", idx, false)) {
+                  attachedAny = true;
+                  cjSubIdxRef.current = idx;
+                  cjCurrentStatsRef.current = res.stats;
+                  setCjSubIdx(idx);
+                  const durTag = formatShortDuration(res.stats.dialogueLastSec);
+                  setCjSubStatus(`AR ${idx + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
+                }
+              }
             }
-          } else if (fallbackIdx === -1 && arCueCount > 0) {
-            fallbackIdx = i;
-            fallbackVtt = vtt;
+            return { idx, res };
+          })
+        );
+
+        await Promise.allSettled(batchPromises);
+        if (isCancelled() || userPickedSubRef.current) return;
+
+        // If we got valid Arabic tracks and know the real video duration, lock onto the best duration-matched one
+        const videoDur = videoRef.current?.duration ?? 0;
+        const best = pickBestLoadedSub(loadedMap, videoDur);
+        if (best) {
+          const currentStats = cjCurrentStatsRef.current;
+          const currentScore = currentStats
+            ? scoreTimingAgainstDuration(currentStats, videoDur)
+            : -1000;
+          const bestScore = scoreTimingAgainstDuration(best.entry.stats, videoDur);
+          if (!attachedAny || (videoDur >= 60 && best.idx !== cjSubIdxRef.current && bestScore > currentScore + 10)) {
+            if (attachCinejoyTrack(best.entry.vtt, "ar", best.idx, attachedAny)) {
+              attachedAny = true;
+              cjSubIdxRef.current = best.idx;
+              cjCurrentStatsRef.current = best.entry.stats;
+              setCjSubIdx(best.idx);
+              const durTag = formatShortDuration(best.entry.stats.dialogueLastSec);
+              setCjSubStatus(`AR ${best.idx + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
+            }
+          }
+          if (attachedAny) return;
+        }
+
+        // Fallback: sequentially scan any remaining candidates beyond the initial parallel batch
+        let fallbackIdx = -1;
+        let fallbackEntry: { vtt: string; stats: SubtitleTimingStats } | null = null;
+        for (const [idx, entry] of loadedMap.entries()) {
+          if (entry.stats.arabicChars >= 20 && entry.stats.cueCount > 0) {
+            fallbackIdx = idx;
+            fallbackEntry = entry;
+            break;
           }
         }
-        if (fallbackIdx !== -1 && attachCinejoyTrack(fallbackVtt, "ar")) {
+        if (!attachedAny) {
+          for (let i = batchSize; i < total; i++) {
+            if (isCancelled() || userPickedSubRef.current) return;
+            const res = await loadCinejoySubtitleWithStats(group.options[i], isCancelled);
+            if (isCancelled() || !res || res.stats.arabicChars < 20) continue;
+            loadedMap.set(i, res);
+            if (res.stats.cueCount >= 5) {
+              if (attachCinejoyTrack(res.vtt, "ar", i, false)) {
+                cjSubIdxRef.current = i;
+                cjCurrentStatsRef.current = res.stats;
+                setCjSubIdx(i);
+                const durTag = formatShortDuration(res.stats.dialogueLastSec);
+                setCjSubStatus(`AR ${i + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
+                return;
+              }
+            } else if (!fallbackEntry) {
+              fallbackIdx = i;
+              fallbackEntry = res;
+            }
+          }
+        }
+        if (fallbackEntry && fallbackIdx !== -1 && attachCinejoyTrack(fallbackEntry.vtt, "ar", fallbackIdx, false)) {
+          cjSubIdxRef.current = fallbackIdx;
+          cjCurrentStatsRef.current = fallbackEntry.stats;
           setCjSubIdx(fallbackIdx);
-          setCjSubStatus(`AR ${fallbackIdx + 1}/${group.options.length} ✓`);
+          setCjSubStatus(`AR ${fallbackIdx + 1}/${total} ✓`);
           return;
         }
         clearCinejoyTrack();
         setCjSubStatus("Sous-titres AR indisponibles");
       })
       .catch(() => {
-        if (isCancelled()) return;
+        if (isCancelled() || userPickedSubRef.current) return;
         setCjSubStatus("Sous-titres AR indisponibles");
       });
 
     return () => {
       disposed = true;
     };
-  }, [item, isCinejoy, cjError, season, episode, activeSubLang, onSubLangChange, clearCinejoyTrack, attachCinejoyTrack]);
+    // Intentionally depend on stable media primitives so App progress ticks never reset user subtitle choice
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemId, itemType, isCinejoy, cjError, season, episode, clearCinejoyTrack, attachCinejoyTrack, pickBestLoadedSub]);
 
-  // Switch between provider subtitle choices (AR 1, AR 2, AR 3...) instantaneously via LRU cache
+  // Switch between provider subtitle choices (AR 1, AR 2, AR 3...) instantaneously and lock the user's pick
   const handleSelectSubOption = useCallback(
     async (nextIdx: number) => {
       const cand = cjSubOptions[nextIdx];
       if (!cand) return;
+      userPickedSubRef.current = true;
       const token = ++cjSubTokenRef.current;
       const lang = cjSubLangResolved;
+      const total = cjSubOptions.length;
+      cjSubIdxRef.current = nextIdx;
       setCjSubIdx(nextIdx);
-      setCjSubStatus(`Chargement ${lang.toUpperCase()} ${nextIdx + 1}/${cjSubOptions.length}…`);
+
+      // Instant zero-latency swap if already in session map
+      const preloaded = cjLoadedByIdxRef.current.get(nextIdx);
+      if (preloaded && attachCinejoyTrack(preloaded.vtt, lang, nextIdx, true)) {
+        cjCurrentStatsRef.current = preloaded.stats;
+        const durTag = formatShortDuration(preloaded.stats.dialogueLastSec);
+        setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
+        return;
+      }
+
+      setCjSubStatus(`Chargement ${lang.toUpperCase()} ${nextIdx + 1}/${total}…`);
       const isCancelled = () => token !== cjSubTokenRef.current;
-      const vtt = await loadCinejoySubtitleCandidate(cand, isCancelled);
+      const loaded = await loadCinejoySubtitleWithStats(cand, isCancelled);
       if (isCancelled()) return;
-      if (vtt && attachCinejoyTrack(vtt, lang)) {
-        setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1}/${cjSubOptions.length} ✓`);
+      if (loaded && attachCinejoyTrack(loaded.vtt, lang, nextIdx, true)) {
+        cjLoadedByIdxRef.current.set(nextIdx, loaded);
+        cjCurrentStatsRef.current = loaded.stats;
+        const durTag = formatShortDuration(loaded.stats.dialogueLastSec);
+        setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
       } else {
         setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1} indisponible`);
       }
@@ -1398,7 +1626,7 @@ export function TheaterPlayer({
               >
                 {cjSubOptions.map((opt, idx) => (
                   <option key={opt.url} value={idx}>
-                    {formatSubOptionLabel(opt, idx, cjSubLangResolved)}
+                    {formatSubOptionLabel(opt, idx, cjSubLangResolved, isTv ? item.title : undefined)}
                   </option>
                 ))}
               </select>

@@ -69,13 +69,41 @@ const subCacheKeys: string[] = [];
 const subVttCache = new Map<string, string>();
 const subVttKeys: string[] = [];
 
+export interface SubtitleTimingStats {
+  cueCount: number;
+  arabicChars: number;
+  firstSec: number;
+  lastSec: number;
+  dialogueLastSec: number;
+  signature: string;
+}
+
+const subStatsCache = new Map<string, SubtitleTimingStats>();
+
 function cacheVtt(url: string, vtt: string): void {
   if (subVttCache.has(url)) return;
   subVttCache.set(url, vtt);
   subVttKeys.push(url);
-  while (subVttKeys.length > 24) {
+  while (subVttKeys.length > 36) {
     const oldest = subVttKeys.shift();
-    if (oldest) subVttCache.delete(oldest);
+    if (oldest) {
+      subVttCache.delete(oldest);
+      subStatsCache.delete(oldest);
+    }
+  }
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit | undefined,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    globalThis.clearTimeout(timer);
   }
 }
 
@@ -97,7 +125,7 @@ async function fetchSubListJson(url: string): Promise<CinejoySubCandidate[]> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await fetch(url, { headers: { Accept: "application/json" } });
+      const r = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, 6500);
       if (!r.ok) throw new Error(`http ${r.status}`);
       const j = (await r.json()) as { subtitles?: CinejoySubCandidate[] };
       if (!Array.isArray(j?.subtitles)) return [];
@@ -105,7 +133,7 @@ async function fetchSubListJson(url: string): Promise<CinejoySubCandidate[]> {
     } catch (err) {
       lastErr = err;
       if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        await new Promise((resolve) => setTimeout(resolve, 250));
       }
     }
   }
@@ -167,6 +195,9 @@ export function decodeCinejoySubtitle(buf: ArrayBuffer): string {
 const ARABIC_CHAR_RE = /[\u0600-\u06FF]/;
 const VTT_CUE_TIME_RE =
   /^[ \t]*(\d{1,3}):(\d{2}):(\d{2})[,.](\d{1,3})[ \t]*-->[ \t]*(\d{1,3}):(\d{2}):(\d{2})[,.](\d{1,3})[^\n]*$/;
+const VTT_START_TIME_RE = /^(\d{2,3}):(\d{2}):(\d{2})\.(\d{3})[ \t]*-->/;
+const CREDIT_CUE_RE =
+  /(ترجمة|تقديم|إعداد|مراجعة|تزامن|توقيت|الترجمة|subscene|opensubtitles|addic7ed|wordpress|twitter|facebook|instagram|telegram|https?:\/\/|www\.|@[a-z0-9_]{3,}|\b(?:by|sync|translated|translator)\b)/i;
 
 export function srtToVtt(raw: string): string {
   let s = String(raw ?? "");
@@ -213,10 +244,96 @@ export function srtToVtt(raw: string): string {
   return `WEBVTT\n\n${out.join("\n").replace(/^\n+/, "")}`;
 }
 
+export function inspectSubtitleVtt(vtt: string): SubtitleTimingStats {
+  const blocks = vtt.split(/\n{2,}/);
+  let cueCount = 0;
+  let arabicChars = 0;
+  let firstSec = -1;
+  let lastSec = 0;
+  const nonCreditStarts: number[] = [];
+  const sampleParts: string[] = [];
+
+  for (let i = 0; i < blocks.length; i++) {
+    const lines = blocks[i].split("\n");
+    let timeIdx = -1;
+    let startSec = -1;
+    for (let j = 0; j < Math.min(2, lines.length); j++) {
+      const m = lines[j].match(VTT_START_TIME_RE);
+      if (m) {
+        timeIdx = j;
+        startSec = +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000;
+        break;
+      }
+    }
+    if (timeIdx === -1) continue;
+    const text = lines.slice(timeIdx + 1).join(" ").replace(/\u200F/g, "").trim();
+    cueCount += 1;
+    const arMatches = text.match(/[\u0600-\u06FF]/g);
+    if (arMatches) arabicChars += arMatches.length;
+    if (firstSec === -1) firstSec = startSec;
+    lastSec = startSec;
+    if (text && !CREDIT_CUE_RE.test(text)) {
+      nonCreditStarts.push(startSec);
+    }
+    if (sampleParts.length < 4 && text.length >= 4 && !CREDIT_CUE_RE.test(text)) {
+      sampleParts.push(`${Math.round(startSec)}:${text.slice(0, 14)}`);
+    }
+  }
+
+  const dialogueLastSec =
+    nonCreditStarts.length > 0 ? nonCreditStarts[nonCreditStarts.length - 1] : lastSec;
+
+  return {
+    cueCount,
+    arabicChars,
+    firstSec: firstSec < 0 ? 0 : firstSec,
+    lastSec,
+    dialogueLastSec,
+    signature: `${cueCount}|${Math.round(firstSec / 2)}|${Math.round(dialogueLastSec / 2)}|${sampleParts.join(",")}`,
+  };
+}
+
+export function scoreTimingAgainstDuration(
+  stats: SubtitleTimingStats,
+  videoDurationSec: number
+): number {
+  if (stats.arabicChars < 20 || stats.cueCount === 0) return -1000;
+  let score = Math.min(10, Math.floor(stats.cueCount / 80));
+  if (!Number.isFinite(videoDurationSec) || videoDurationSec < 60) {
+    return score;
+  }
+  const end = stats.dialogueLastSec || stats.lastSec;
+  if (end <= 0) return -500;
+  const overshoot = end - videoDurationSec;
+  if (overshoot > 45) return -120;
+  if (overshoot > 18) return -70;
+  if (overshoot > 6) return -25;
+
+  const ratio = end / videoDurationSec;
+  if (ratio < 0.72) return -90;
+  if (ratio < 0.82) return -35;
+  if (ratio >= 0.88 && overshoot <= 6) {
+    score += 20;
+  } else {
+    score += 8;
+  }
+  return score;
+}
+
 export function countArabicCues(vtt: string): number {
   const matches = vtt.match(/-->/g) || [];
   const arabicChars = (vtt.match(/[\u0600-\u06FF]/g) || []).length;
   return arabicChars >= 20 ? matches.length : 0;
+}
+
+export function formatShortDuration(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return "";
+  const total = Math.round(sec);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}h${String(m).padStart(2, "0")}`;
+  return `${m}m${String(s).padStart(2, "0")}s`;
 }
 
 function matchesLang(rawLang: string | undefined, target: string): boolean {
@@ -235,8 +352,48 @@ function matchesLang(rawLang: string | undefined, target: string): boolean {
   return false;
 }
 
-function cjSubScore(it: CinejoySubCandidate, targetYear?: number): number {
+function parseEpisodeTag(name: string): { s: number; e: number } | null {
+  const m1 = name.match(/\bs(\d{1,2})[\s._-]*e(\d{1,3})\b/i);
+  if (m1) return { s: Number(m1[1]), e: Number(m1[2]) };
+  const m2 = name.match(/\b(\d{1,2})x(\d{2,3})\b/i);
+  if (m2) return { s: Number(m2[1]), e: Number(m2[2]) };
+  const m3 = name.match(/\bseason[\s._-]*(\d{1,2})[\s._-]*(?:episode|ep)[\s._-]*(\d{1,3})\b/i);
+  if (m3) return { s: Number(m3[1]), e: Number(m3[2]) };
+  return null;
+}
+
+function normalizeTitleTokens(title: string, aliases?: string[]): string[] {
+  const stopWords = new Set(["the", "and", "of", "in", "on", "to", "a", "an", "le", "la", "les", "de", "du"]);
+  const raw = [title, ...(aliases ?? [])].join(" ").toLowerCase();
+  const tokens = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !stopWords.has(w));
+  return [...new Set(tokens)];
+}
+
+function normalizeSubReleaseKey(display: string | undefined): string {
+  const raw = String(display ?? "").toLowerCase();
+  if (!raw) return "";
+  return raw
+    .replace(/\.(srt|vtt)\d*$/i, "")
+    .replace(/^\d{5,}_/, "")
+    .replace(/-[0-9a-f]{10,}/g, "")
+    .replace(/-\d{8,}/g, "")
+    .replace(/\.\d{6,}/g, "")
+    .replace(/[_.\s-]+(ar|ara|arabic|fr|fra|en|eng)$/i, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function cjSubScore(
+  it: CinejoySubCandidate,
+  targetYear?: number,
+  tvContext?: { season: number; episode: number; titleTokens: string[] }
+): number {
   const name = String(it?.display ?? "").toLowerCase();
+  const normalizedName = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   let score = 0;
   if (it?.voteRef) score += 2;
   if (/bluray|blu-ray|bdrip|brrip|remux/.test(name)) score += 4;
@@ -250,7 +407,33 @@ function cjSubScore(it: CinejoySubCandidate, targetYear?: number): number {
   if (/\b(trailer|sample|teaser)\b/.test(name)) {
     score -= 12;
   }
-  if (targetYear && targetYear > 1900) {
+  // Heavily penalize clearly mislabeled foreign-language files in Arabic slot
+  if (/(^|[^a-z])(kurdsubs?|french|fran[cç]ais|spanish|english|italian|german)([^a-z]|$)/i.test(name)) {
+    score -= 8;
+  }
+
+  if (tvContext) {
+    const epTag = parseEpisodeTag(name);
+    if (epTag) {
+      if (epTag.s === tvContext.season && epTag.e === tvContext.episode) {
+        score += 10;
+      } else {
+        score -= 50;
+      }
+    }
+    const matchesTitle =
+      tvContext.titleTokens.length === 0 ||
+      tvContext.titleTokens.some((tok) => normalizedName.includes(tok));
+    const isGenericArabicLabel = /^arabic\b/.test(name.trim()) || /^s\d+[\s._-]*e\d+/i.test(name.trim());
+    if (matchesTitle) {
+      score += 5;
+    } else if (!epTag && !isGenericArabicLabel) {
+      // e.g. "Ouija.Origin.of.Evil.2016..." or "02-A Knight of the Seven Kingdoms.srt"
+      score -= 22;
+    } else if (!isGenericArabicLabel && /\b(19\d{2}|20\d{2})\b/.test(name) && !epTag) {
+      score -= 18;
+    }
+  } else if (targetYear && targetYear > 1900) {
     const years = name.match(/\b(19\d{2}|20\d{2})\b/g);
     if (years && years.length > 0) {
       if (years.includes(String(targetYear))) {
@@ -267,34 +450,86 @@ function cjSubScore(it: CinejoySubCandidate, targetYear?: number): number {
 function pickCinejoyCandidates(
   list: CinejoySubCandidate[],
   lang: string,
-  targetYear?: number
+  targetYear?: number,
+  tvContext?: { season: number; episode: number; titleTokens: string[] }
 ): CinejoySubCandidate[] {
-  const seen = new Set<string>();
-  const scored: { it: CinejoySubCandidate; i: number; score: number }[] = [];
+  const seenUrls = new Set<string>();
+  const scored: { it: CinejoySubCandidate; i: number; score: number; relKey: string }[] = [];
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
     if (!it || !matchesLang(it.language, lang) || !it.url) continue;
     const tp = String(it.type || "srt").toLowerCase();
     if (tp !== "srt" && tp !== "vtt") continue;
-    if (seen.has(it.url)) continue;
-    seen.add(it.url);
-    scored.push({ it, i, score: cjSubScore(it, targetYear) });
+    if (seenUrls.has(it.url)) continue;
+    seenUrls.add(it.url);
+
+    // Hard-skip explicitly wrong TV episode tags (e.g. S01E02 / S01E03 returned inside S01E01)
+    if (tvContext) {
+      const epTag = parseEpisodeTag(String(it.display ?? ""));
+      if (epTag && (epTag.s !== tvContext.season || epTag.e !== tvContext.episode)) {
+        continue;
+      }
+    }
+
+    const score = cjSubScore(it, targetYear, tvContext);
+    // Drop obvious wrong-movie/wrong-show noise on TV series when we already have candidates
+    scored.push({
+      it,
+      i,
+      score,
+      relKey: normalizeSubReleaseKey(it.display),
+    });
   }
+
   scored.sort((a, b) => b.score - a.score || a.i - b.i);
-  return scored.map((entry) => entry.it);
+
+  // Filter out severe negative noise only if cleaner candidates exist
+  const cleanPool = tvContext ? scored.filter((entry) => entry.score > -12) : scored;
+  const pool = cleanPool.length > 0 ? cleanPool : scored;
+
+  // Deduplicate identical release clones so every dropdown choice is genuinely distinct
+  const seenRelKeys = new Set<string>();
+  const deduped: CinejoySubCandidate[] = [];
+  for (const entry of pool) {
+    if (entry.relKey && seenRelKeys.has(entry.relKey)) continue;
+    if (entry.relKey) seenRelKeys.add(entry.relKey);
+    deduped.push(entry.it);
+  }
+  return deduped;
 }
 
 export function formatSubOptionLabel(
   cand: CinejoySubCandidate,
   index: number,
-  lang: string
+  lang: string,
+  showTitle?: string
 ): string {
   const prefix = `${lang.toUpperCase()} ${index + 1}`;
-  const raw = String(cand.display ?? "")
-    .replace(/\.(srt|vtt)$/i, "")
+  let raw = String(cand.display ?? "")
+    .replace(/\.(srt|vtt)\d*$/i, "")
+    .replace(/^\d{5,}_/, "")
+    .replace(/-[0-9a-f]{10,}/gi, "")
+    .replace(/-\d{8,}/g, "")
+    .replace(/\.\d{6,}/g, "")
     .replace(/[._]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+  // Strip redundant show title prefix on TV series so users can actually distinguish releases
+  if (showTitle) {
+    const cleanTitle = showTitle
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9\s]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (cleanTitle.length >= 3) {
+      const escaped = cleanTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[\\s:._-]+");
+      const stripped = raw.replace(new RegExp(`^${escaped}[\\s:._-]*`, "i"), "").trim();
+      if (stripped.length >= 3) raw = stripped;
+    }
+  }
+
   if (!raw || raw.toLowerCase() === lang.toLowerCase()) {
     return prefix;
   }
@@ -311,29 +546,54 @@ export async function getCinejoySubOptions(
   void _requestedLang;
   const list = await fetchCinejoySubList(item, season, episode);
   const targetYear = item.type === "movie" ? item.year : undefined;
-  const options = pickCinejoyCandidates(list, "ar", targetYear);
+  const tvContext =
+    item.type === "tv"
+      ? {
+          season: season || 1,
+          episode: episode || 1,
+          titleTokens: normalizeTitleTokens(item.title, item.aliases),
+        }
+      : undefined;
+  const options = pickCinejoyCandidates(list, "ar", targetYear, tvContext);
   if (options.length === 0) return null;
   return { lang: "ar", isFallback: false, options };
+}
+
+export async function loadCinejoySubtitleWithStats(
+  cand: CinejoySubCandidate,
+  isCancelled: () => boolean
+): Promise<{ vtt: string; stats: SubtitleTimingStats } | null> {
+  const cachedVtt = subVttCache.get(cand.url);
+  if (cachedVtt) {
+    let stats = subStatsCache.get(cand.url);
+    if (!stats) {
+      stats = inspectSubtitleVtt(cachedVtt);
+      subStatsCache.set(cand.url, stats);
+    }
+    return { vtt: cachedVtt, stats };
+  }
+
+  try {
+    const res = await fetchWithTimeout(cand.url, undefined, 5000);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    if (isCancelled()) return null;
+    const raw = decodeCinejoySubtitle(buf);
+    const vtt = srtToVtt(raw);
+    const stats = inspectSubtitleVtt(vtt);
+    if (stats.cueCount === 0) return null;
+    cacheVtt(cand.url, vtt);
+    subStatsCache.set(cand.url, stats);
+    return { vtt, stats };
+  } catch {
+    return null;
+  }
 }
 
 export async function loadCinejoySubtitleCandidate(
   cand: CinejoySubCandidate,
   isCancelled: () => boolean
 ): Promise<string | null> {
-  const cached = subVttCache.get(cand.url);
-  if (cached) return cached;
-
-  try {
-    const res = await fetch(cand.url);
-    if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
-    if (isCancelled()) return null;
-    const raw = decodeCinejoySubtitle(buf);
-    const vtt = srtToVtt(raw);
-    if ((vtt.match(/-->/g) || []).length === 0) return null;
-    cacheVtt(cand.url, vtt);
-    return vtt;
-  } catch {
-    return null;
-  }
+  const loaded = await loadCinejoySubtitleWithStats(cand, isCancelled);
+  return loaded ? loaded.vtt : null;
 }

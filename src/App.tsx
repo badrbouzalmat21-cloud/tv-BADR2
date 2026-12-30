@@ -487,6 +487,10 @@ export default function App() {
     if (ok) markCopied();
   }, []);
 
+  const handleSubLangChange = useCallback(() => {
+    setActiveSubLang("ar");
+  }, []);
+
   const toggleSearch = () => {
     if (searchOpen) {
       setSearchOpen(false);
@@ -997,7 +1001,7 @@ export default function App() {
           if (provider === "p3") setActiveSubLang("ar");
         }}
         onServerChange={setActiveServer}
-        onSubLangChange={() => setActiveSubLang("ar")}
+        onSubLangChange={handleSubLangChange}
         onShieldModeCycle={cycleShieldMode}
         onProgressUpdate={handleProgressUpdate}
         onOpenDownload={handleOpenDownload}
