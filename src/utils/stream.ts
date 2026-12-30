@@ -76,17 +76,28 @@ export function buildFlowUrl(
     .replace(/\{e\}/g, encodeURIComponent(episode || 1));
 }
 
+export type PlayerProvider = "p1" | "p2" | "p3";
+
 export function buildPlayerUrl(
   id: string,
   season: number | "",
   episode: number | "",
-  provider: "p1" | "p2",
+  provider: PlayerProvider,
   server: string,
   subLang: string,
-  flowServer: string
+  flowServer: string,
+  imdbId?: string
 ): string {
   const eid = encodeURIComponent(id);
   const isTv = Boolean(season && episode);
+  if (provider === "p3") {
+    const cleanImdb = (imdbId ?? "").trim();
+    if (!/^tt\d+$/.test(cleanImdb)) return "";
+    if (isTv) {
+      return `https://vedge.cursed.st/tv/${encodeURIComponent(cleanImdb)}/${encodeURIComponent(season || 1)}/${encodeURIComponent(episode || 1)}/master.m3u8`;
+    }
+    return `https://vedge.cursed.st/movie/${encodeURIComponent(cleanImdb)}/master.m3u8`;
+  }
   if (provider === "p2") {
     return buildFlowUrl(id, isTv ? season : "", isTv ? episode : "", flowServer);
   }

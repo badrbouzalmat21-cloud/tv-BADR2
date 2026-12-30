@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
+  Check,
   ChevronLeft,
   ChevronRight,
-  Download,
   Film,
   Home,
   Search,
+  Share2,
   ShieldCheck,
   Tv,
   X,
@@ -34,15 +35,16 @@ import {
 import {
   installPopupGuard,
   SHIELD_MODE_KEY,
-  useBlockedCount,
   type ShieldMode,
 } from "./utils/adShield";
 import {
+  copyToClipboard,
   getSavedArray,
   getSavedString,
   itemMatchesQuery,
   setSavedArray,
   setSavedString,
+  type PlayerProvider,
 } from "./utils/stream";
 import {
   loadWatchProgress,
@@ -54,6 +56,7 @@ import { loadExtraCatalog } from "./utils/liveCatalog";
 type NavKey = "all" | "movie" | "tv" | "saved";
 const GRID_PAGE_SIZE = 40;
 const ROW_MAX_ITEMS = 28;
+const SHARE_URL = "https://tv-badr2.vercel.app/";
 
 function getPageNumbers(current: number, total: number): (number | "...")[] {
   if (total <= 7) {
@@ -134,7 +137,7 @@ export default function App() {
   });
   const [shieldMode] = useState<ShieldMode>("strict");
 
-  const [activeProvider, setActiveProvider] = useState<"p1" | "p2">("p2");
+  const [activeProvider, setActiveProvider] = useState<PlayerProvider>("p3");
   const [activeServer, setActiveServer] = useState<string>("");
 
   const [showIntro, setShowIntro] = useState<boolean>(true);
@@ -151,7 +154,14 @@ export default function App() {
   } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const blockedCount = useBlockedCount();
+  const shareTimerRef = useRef<number | null>(null);
+  const [shareCopied, setShareCopied] = useState<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+    };
+  }, []);
 
   // Global parent window.open anti-popup shield
   useEffect(() => {
@@ -444,7 +454,7 @@ export default function App() {
   );
 
   const handlePlay = useCallback((item: CatalogItem, season = 1, episode = 1) => {
-    setActiveProvider("p2");
+    setActiveProvider("p3");
     setActiveFlowServer((prev) =>
       FLOW_PROVIDERS.some((p) => p.id === prev)
         ? prev
@@ -473,6 +483,30 @@ export default function App() {
     // Anti-pub ON · Strict stays permanently enabled for all users
   }, []);
 
+  const handleSharePlatform = useCallback(async () => {
+    const shareData = {
+      title: "TV-BADR — Film & Streaming",
+      text: "Regarde des films, séries et animes sur TV-BADR :",
+      url: SHARE_URL,
+    };
+    const markCopied = () => {
+      setShareCopied(true);
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = window.setTimeout(() => setShareCopied(false), 2200);
+    };
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+      }
+    }
+    const ok = await copyToClipboard(SHARE_URL);
+    if (ok) markCopied();
+  }, []);
+
   const toggleSearch = () => {
     if (searchOpen) {
       setSearchOpen(false);
@@ -486,43 +520,6 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0b0b0e] text-[#f4f4f5]">
       <div className={playingItem ? "invisible pointer-events-none" : ""}>
-      {/* Top owner / credit bar — compact single line on mobile, 3-column on desktop */}
-      <div className="border-b border-white/[0.05] bg-[#07070a] text-[0.66rem] text-zinc-400 sm:text-[0.72rem]">
-        <div className="mx-auto flex w-[min(1440px,96%)] items-center justify-between gap-2 py-1 sm:grid sm:grid-cols-3 sm:py-1.5">
-          <span className="whitespace-nowrap sm:justify-self-start">
-            <strong className="font-semibold text-white">© 2026 badr-tv</strong>
-            <span className="hidden sm:inline"> · Tous droits réservés</span>
-          </span>
-          <a
-            href="https://www.instagram.com/BouzalmatBadr/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden whitespace-nowrap text-zinc-300 no-underline transition-colors hover:text-white sm:inline sm:justify-self-center"
-          >
-            Instagram :{" "}
-            <span className="font-semibold text-[#e50914] hover:underline">
-              @BouzalmatBadr
-            </span>
-          </a>
-          <div className="flex items-center gap-2 sm:justify-self-end">
-            <button
-              type="button"
-              onClick={() => setAdBlockOpen(true)}
-              title="Anti-pub ON · Strict actif — cliquez pour installer une extension gratuite"
-              className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] font-semibold text-emerald-400 transition-colors hover:border-emerald-400/50 hover:bg-emerald-500/20 sm:text-[0.72rem]"
-            >
-              <ShieldCheck className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
-              <span className="sm:hidden">Anti-pub ON</span>
-              <span className="hidden sm:inline">
-                Anti-pub ON · Strict
-                {blockedCount > 0 ? ` (${blockedCount})` : ""}
-              </span>
-              <Download className="ml-0.5 hidden h-3 w-3 shrink-0 opacity-80 sm:inline" />
-            </button>
-          </div>
-        </div>
-      </div>
-
       {/* Sticky Header — sleek single-row app bar on mobile, classic 3-zone bar on desktop */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0b0e]/92 backdrop-blur-xl">
         <div className="mx-auto flex h-14 w-[min(1440px,96%)] items-center justify-between gap-3 md:h-16 xl:grid xl:grid-cols-[1fr_minmax(280px,420px)_1fr]">
@@ -915,6 +912,19 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={handleSharePlatform}
+                title={`Partager ${SHARE_URL}`}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#14141b] px-3 py-2 text-[0.76rem] font-semibold text-zinc-100 transition-colors hover:border-[#e50914]/60 hover:bg-[#e50914]/15 hover:text-white"
+              >
+                {shareCopied ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5 shrink-0 text-[#e50914]" />
+                )}
+                <span>{shareCopied ? "Lien copié !" : "Partager"}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setAdBlockOpen(true)}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[0.76rem] font-semibold text-emerald-300 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/20"
               >
@@ -935,28 +945,15 @@ export default function App() {
             </div>
           </div>
 
-          {/* Professional copyright & intellectual property notice */}
+          {/* Concise copyright notice (2 sentences) */}
           <div className="border-t border-white/[0.06] pt-4 text-[0.73rem] leading-relaxed text-zinc-500">
             <p className="m-0 font-semibold text-zinc-300">
               © 2026 badr-tv (TV-BADR) — Tous droits réservés.
             </p>
-            <p className="mt-2 max-w-[110ch]">
-              L&apos;ensemble de la conception graphique, de l&apos;architecture logicielle,
-              du code source, de l&apos;identité visuelle, du logo TV-BADR, des interfaces
-              utilisateur et des fonctionnalités intégrées à ce projet constitue une
-              propriété intellectuelle protégée. Toute reproduction, copie, modification,
-              redistribution, revente ou exploitation totale ou partielle, sous quelque
-              forme ou procédé que ce soit, sans autorisation écrite préalable est
-              strictement interdite et susceptible de poursuites conformément aux lois
-              applicables en matière de droit d&apos;auteur et de propriété intellectuelle.
-            </p>
-            <p className="mt-2 max-w-[110ch]">
-              TV-BADR n&apos;héberge aucun fichier vidéo sur ses propres serveurs et agit
-              uniquement comme une interface d&apos;indexation et de navigation permettant
-              l&apos;accès à des lecteurs et flux tiers disponibles publiquement sur Internet.
-              Pour toute demande officielle, collaboration technique, signalement ou
-              partenariat, vous pouvez nous contacter directement via le lien Instagram
-              ci-dessus.
+            <p className="mt-1.5 max-w-[95ch]">
+              Toute copie, modification ou redistribution sans autorisation préalable est
+              interdite. TV-BADR n&apos;héberge aucun fichier vidéo et agit uniquement comme
+              une interface vers des flux tiers publics.
             </p>
           </div>
         </div>

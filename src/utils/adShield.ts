@@ -88,10 +88,12 @@ export function sanitizeExternalUrl(raw: unknown): string {
 
 export function shouldSandboxIframe(
   _mode: ShieldMode,
-  provider: "p1" | "p2"
+  provider: "p1" | "p2" | "p3"
 ): boolean {
   // 1Flow embeds (vidy.st, viduki, vidfast, vidlink, vidrock, vidzee) refuse sandboxed iframes
   if (provider === "p2") return false;
+  // Source 1 (Cinejoy/vedge) uses a native <video> element, never an iframe
+  if (provider === "p3") return false;
   // Anti-pub stays permanently ON: frameXTV is always sandboxed
   return true;
 }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Hls from "hls.js";
 import {
   AlertCircle,
   ArrowLeft,
   Download,
+  ExternalLink,
   ListVideo,
   Maximize2,
   Minimize2,
@@ -11,6 +13,7 @@ import {
   Server,
   ShieldCheck,
   SkipForward,
+  Subtitles,
   X,
 } from "lucide-react";
 import {
@@ -24,7 +27,19 @@ import {
   useBlockedCount,
   type ShieldMode,
 } from "../utils/adShield";
-import { buildPlayerUrl, tvEpisodeCounts } from "../utils/stream";
+import {
+  buildCinejoyWatchUrl,
+  buildVedgeUrl,
+  CJ_SUB_LABELS,
+  loadBestCinejoySubtitle,
+  resolveItemImdbId,
+} from "../utils/cinejoy";
+import {
+  buildPlayerUrl,
+  pad2,
+  tvEpisodeCounts,
+  type PlayerProvider,
+} from "../utils/stream";
 import {
   parseRuntimeMinutes,
   type WatchProgressMap,
@@ -37,7 +52,7 @@ interface TheaterPlayerProps {
   item: CatalogItem | null;
   season: number;
   episode: number;
-  activeProvider: "p1" | "p2";
+  activeProvider: PlayerProvider;
   activeServer: string;
   activeFlowServer: string;
   activeSubLang: string;
@@ -45,7 +60,7 @@ interface TheaterPlayerProps {
   progressMap?: WatchProgressMap;
   onSeasonChange: (season: number) => void;
   onEpisodeChange: (episode: number) => void;
-  onProviderChange: (provider: "p1" | "p2") => void;
+  onProviderChange: (provider: PlayerProvider) => void;
   onServerChange: (server: string) => void;
   onFlowServerChange: (serverId: string) => void;
   onSubLangChange: (lang: string) => void;
@@ -257,12 +272,16 @@ export function TheaterPlayer({
   onOpenDownload,
   onClose,
 }: TheaterPlayerProps) {
-  void activeSubLang;
-  void onSubLangChange;
   void onShieldModeCycle;
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  const cjLoadTimerRef = useRef<number | null>(null);
+  const cjSubTrackRef = useRef<HTMLTrackElement | null>(null);
+  const cjSubUrlRef = useRef<string>("");
+  const cjSubTokenRef = useRef<number>(0);
   const triedServersRef = useRef<Set<string>>(new Set());
   const receivedRealProgressRef = useRef(false);
   const openTimestampRef = useRef<number>(Date.now());
@@ -281,6 +300,11 @@ export function TheaterPlayer({
     label: string;
     reason: "slow" | "error";
   } | null>(null);
+  const [cjImdbId, setCjImdbId] = useState<string>("");
+  const [cjImdbResolved, setCjImdbResolved] = useState<boolean>(false);
+  const [cjLoading, setCjLoading] = useState<boolean>(false);
+  const [cjError, setCjError] = useState<string | null>(null);
+  const [cjSubStatus, setCjSubStatus] = useState<string>("");
   const blockedCount = useBlockedCount();
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
@@ -288,18 +312,29 @@ export function TheaterPlayer({
   const safeDrawerSeason = Math.max(1, Math.min(drawerSeason, counts.length || 1));
   const drawerEpCount = isTv ? counts[safeDrawerSeason - 1] || 1 : 0;
 
-  // Always request Arabic subtitles automatically where supported
-  const playerUrl = item
-    ? buildPlayerUrl(
-        item.id,
-        isTv ? season : "",
-        isTv ? episode : "",
-        activeProvider,
-        activeServer,
-        "ar",
-        activeFlowServer
-      )
+  const isCinejoy = activeProvider === "p3";
+  const cjStreamUrl =
+    item && cjImdbId
+      ? buildVedgeUrl(cjImdbId, isTv ? "tv" : "movie", isTv ? season : "", isTv ? episode : "")
+      : "";
+  const cjWatchUrl = item
+    ? buildCinejoyWatchUrl(item.id, isTv ? season : "", isTv ? episode : "")
     : "";
+
+  // Always request Arabic subtitles automatically where supported
+  const playerUrl =
+    item && !isCinejoy
+      ? buildPlayerUrl(
+          item.id,
+          isTv ? season : "",
+          isTv ? episode : "",
+          activeProvider,
+          activeServer,
+          "ar",
+          activeFlowServer,
+          cjImdbId
+        )
+      : "";
 
   const useSandbox = shouldSandboxIframe(shieldMode, activeProvider);
   const iframeKey = `${playerUrl}|${useSandbox ? "sb" : "nosb"}`;
@@ -429,9 +464,308 @@ export function TheaterPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [titleKey]);
 
+  // Resolve IMDb ID for Source 1 (Cinejoy/vedge)
+  useEffect(() => {
+    if (!item) {
+      setCjImdbId("");
+      setCjImdbResolved(false);
+      return;
+    }
+    const direct = (item.imdbId ?? "").trim();
+    if (/^tt\d+$/.test(direct)) {
+      setCjImdbId(direct);
+      setCjImdbResolved(true);
+      return;
+    }
+    let cancelled = false;
+    setCjImdbId("");
+    setCjImdbResolved(false);
+    resolveItemImdbId(item).then((resolved) => {
+      if (cancelled) return;
+      setCjImdbId(resolved);
+      setCjImdbResolved(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [item]);
+
+  const clearCinejoyTrack = useCallback(() => {
+    if (cjSubTrackRef.current) {
+      try {
+        cjSubTrackRef.current.track.mode = "disabled";
+      } catch {
+        // ignore
+      }
+      try {
+        cjSubTrackRef.current.parentNode?.removeChild(cjSubTrackRef.current);
+      } catch {
+        // ignore
+      }
+      cjSubTrackRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.querySelectorAll("track").forEach((t) => {
+        try {
+          if (t.track) t.track.mode = "disabled";
+        } catch {
+          // ignore
+        }
+        try {
+          t.parentNode?.removeChild(t);
+        } catch {
+          // ignore
+        }
+      });
+    }
+    if (cjSubUrlRef.current) {
+      try {
+        URL.revokeObjectURL(cjSubUrlRef.current);
+      } catch {
+        // ignore
+      }
+      cjSubUrlRef.current = "";
+    }
+  }, []);
+
+  const destroyCinejoyPlayer = useCallback(() => {
+    cjSubTokenRef.current += 1;
+    if (cjLoadTimerRef.current !== null) {
+      window.clearTimeout(cjLoadTimerRef.current);
+      cjLoadTimerRef.current = null;
+    }
+    if (hlsRef.current) {
+      try {
+        hlsRef.current.destroy();
+      } catch {
+        // ignore
+      }
+      hlsRef.current = null;
+    }
+    clearCinejoyTrack();
+    setCjSubStatus("");
+    const video = videoRef.current;
+    if (video) {
+      try {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      } catch {
+        // ignore
+      }
+    }
+  }, [clearCinejoyTrack]);
+
+  // Mount / destroy Source 1 (Cinejoy/vedge) HLS player
+  useEffect(() => {
+    if (!item || !isCinejoy) {
+      destroyCinejoyPlayer();
+      setCjError(null);
+      setCjLoading(false);
+      return;
+    }
+
+    if (!cjImdbResolved) {
+      setCjError(null);
+      setCjLoading(true);
+      return;
+    }
+
+    if (!cjStreamUrl) {
+      destroyCinejoyPlayer();
+      setCjLoading(false);
+      setCjError("identifiant IMDB introuvable");
+      return;
+    }
+
+    const video = videoRef.current;
+    if (!video) return;
+
+    destroyCinejoyPlayer();
+    setCjError(null);
+    setCjLoading(true);
+
+    let failed = false;
+    let disposed = false;
+
+    const clearLoading = () => {
+      if (cjLoadTimerRef.current !== null) {
+        window.clearTimeout(cjLoadTimerRef.current);
+        cjLoadTimerRef.current = null;
+      }
+      if (!disposed) setCjLoading(false);
+    };
+
+    const fail = (reason: string) => {
+      if (failed || disposed) return;
+      failed = true;
+      clearLoading();
+      destroyCinejoyPlayer();
+      setCjError(reason || "");
+      const doc = document as FullscreenDocument;
+      if (getFsElement()) {
+        try {
+          const p =
+            document.exitFullscreen?.() ??
+            doc.webkitExitFullscreen?.() ??
+            doc.msExitFullscreen?.();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    const tryPlay = () => {
+      try {
+        const p = video.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch {
+        // ignore
+      }
+    };
+
+    const onLoadedData = () => clearLoading();
+    const onPlaying = () => clearLoading();
+    const onVideoError = () => fail("erreur vidéo");
+    const onNativeMetadata = () => clearLoading();
+
+    video.addEventListener("loadeddata", onLoadedData);
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("error", onVideoError);
+
+    if (Hls.isSupported()) {
+      try {
+        const hls = new Hls({ enableWorker: true, backBufferLength: 90 });
+        hlsRef.current = hls;
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          clearLoading();
+          tryPlay();
+        });
+        hls.on(Hls.Events.ERROR, (_evt, data) => {
+          if (!data || !data.fatal) return;
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !data.response) {
+            try {
+              hls.recoverMediaError();
+              return;
+            } catch {
+              // fall through to fail
+            }
+          }
+          const code = data.response?.code;
+          if (code === 404 || data.details === "manifestLoadError") {
+            fail("flux introuvable");
+          } else {
+            fail("erreur de lecture");
+          }
+        });
+        hls.loadSource(cjStreamUrl);
+        hls.attachMedia(video);
+      } catch {
+        fail("erreur du lecteur");
+      }
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = cjStreamUrl;
+      video.addEventListener("loadedmetadata", onNativeMetadata);
+      tryPlay();
+    } else {
+      fail("HLS non supporté");
+    }
+
+    cjLoadTimerRef.current = window.setTimeout(() => {
+      if (disposed || failed) return;
+      if (video.readyState < 2) fail("délai dépassé");
+    }, 25000);
+
+    return () => {
+      disposed = true;
+      video.removeEventListener("loadeddata", onLoadedData);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("error", onVideoError);
+      video.removeEventListener("loadedmetadata", onNativeMetadata);
+      destroyCinejoyPlayer();
+    };
+  }, [item, isCinejoy, cjImdbResolved, cjStreamUrl, season, episode, destroyCinejoyPlayer]);
+
+  // Load & attach Source 1 subtitles (AR / FR / EN / Off) without reloading video
+  useEffect(() => {
+    if (!item || !isCinejoy || cjError || !cjStreamUrl) {
+      return;
+    }
+    const token = ++cjSubTokenRef.current;
+    if (!activeSubLang || activeSubLang === "off") {
+      clearCinejoyTrack();
+      setCjSubStatus("");
+      return;
+    }
+
+    const req = activeSubLang.toUpperCase();
+    setCjSubStatus(`Sous-titres ${req}…`);
+    let disposed = false;
+    let enableTimer: number | null = null;
+
+    loadBestCinejoySubtitle(
+      item,
+      season,
+      episode,
+      activeSubLang,
+      () => disposed || token !== cjSubTokenRef.current
+    )
+      .then((resolved) => {
+        if (disposed || token !== cjSubTokenRef.current) return;
+        const video = videoRef.current;
+        if (!video) return;
+        if (!resolved) {
+          clearCinejoyTrack();
+          setCjSubStatus(`Sous-titres ${req} indisponibles`);
+          return;
+        }
+        clearCinejoyTrack();
+        let blobUrl = "";
+        try {
+          blobUrl = URL.createObjectURL(
+            new Blob([resolved.vtt], { type: "text/vtt;charset=utf-8" })
+          );
+        } catch {
+          setCjSubStatus(`Sous-titres ${req} indisponibles`);
+          return;
+        }
+        cjSubUrlRef.current = blobUrl;
+        const track = document.createElement("track");
+        track.kind = "subtitles";
+        track.label = CJ_SUB_LABELS[resolved.lang] || resolved.lang.toUpperCase();
+        track.srclang = resolved.lang;
+        track.src = blobUrl;
+        track.default = true;
+        video.appendChild(track);
+        cjSubTrackRef.current = track;
+        const enable = () => {
+          if (cjSubTrackRef.current !== track || !track.parentNode) return;
+          try {
+            track.track.mode = "showing";
+          } catch {
+            // ignore
+          }
+        };
+        track.addEventListener("load", enable);
+        enable();
+        enableTimer = window.setTimeout(enable, 120);
+        setCjSubStatus(resolved.status);
+      })
+      .catch(() => {
+        if (disposed || token !== cjSubTokenRef.current) return;
+        setCjSubStatus(`Sous-titres ${req} indisponibles`);
+      });
+
+    return () => {
+      disposed = true;
+      if (enableTimer !== null) window.clearTimeout(enableTimer);
+    };
+  }, [item, isCinejoy, cjError, cjStreamUrl, season, episode, activeSubLang, clearCinejoyTrack]);
+
   // Reset spinner + start fresh 20s check only when iframe URL/sandbox actually changes
   useEffect(() => {
-    if (!iframeKey) return;
+    if (isCinejoy || !iframeKey) return;
     setFrameLoaded(false);
     setWatchdogStopped(false);
     setPendingNextServer(null);
@@ -439,7 +773,7 @@ export function TheaterPlayer({
     // Keep spinner brief so slow cross-origin onLoad never delays showing the player
     const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 600);
     return () => window.clearTimeout(spinnerTimer);
-  }, [iframeKey]);
+  }, [isCinejoy, iframeKey]);
 
   // Listen for iframe playback confirmation, real watch progress, or fatal error postMessages
   useEffect(() => {
@@ -550,6 +884,7 @@ export function TheaterPlayer({
       exitFs();
       return;
     }
+    if (isCinejoy && (cjError || !videoRef.current)) return;
     const el = overlayRef.current as FullscreenElement | null;
     if (!el) return;
     try {
@@ -565,6 +900,7 @@ export function TheaterPlayer({
 
   const handleClose = () => {
     exitFs();
+    destroyCinejoyPlayer();
     setEpisodesOpen(false);
     onClose();
   };
@@ -578,7 +914,7 @@ export function TheaterPlayer({
   const handleNextServer = () => {
     if (activeProvider === "p2") {
       switchToNextFlowServer(true);
-    } else {
+    } else if (activeProvider === "p1") {
       const idx = FRAME_SERVERS.findIndex((s) => s.id === activeServer);
       const next = FRAME_SERVERS[(idx + 1) % FRAME_SERVERS.length];
       if (next) onServerChange(next.id);
@@ -592,14 +928,24 @@ export function TheaterPlayer({
   const activeFrameLabel =
     FRAME_SERVERS.find((s) => s.id === activeServer)?.label ?? "Auto";
 
+  const activeProviderLabel =
+    activeProvider === "p3"
+      ? "Source 1"
+      : activeProvider === "p1"
+        ? `Source 2 · ${activeFrameLabel}`
+        : `Source 3 · ${activeFlowLabel}`;
+
+  const activeMobileLabel =
+    activeProvider === "p3"
+      ? "Source 1"
+      : activeProvider === "p1"
+        ? activeFrameLabel
+        : activeFlowLabel;
+
   const metaParts = [isTv ? "Série" : "Film", item.year, item.genre, `★ ${item.rating}`];
   if (isTv) metaParts.push(`S${season} · E${episode}`);
   if (item.runtime) metaParts.push(item.runtime);
-  metaParts.push(
-    activeProvider === "p2"
-      ? `Source 1 · ${activeFlowLabel}`
-      : `Source 2 · ${activeFrameLabel}`
-  );
+  metaParts.push(activeProviderLabel);
 
   const currentProgressEntry = progressMap?.[`${item.type}:${item.id}`];
 
@@ -632,7 +978,7 @@ export function TheaterPlayer({
             <div className="truncate text-[0.68rem] text-zinc-400 tabular-nums sm:text-[0.72rem]">
               <span className="sm:hidden">
                 {isTv ? `S${season} · E${episode} · ` : `${item.year} · `}
-                {activeProvider === "p2" ? activeFlowLabel : activeFrameLabel}
+                {activeMobileLabel}
               </span>
               <span className="hidden sm:inline">{metaParts.join(" · ")}</span>
             </div>
@@ -654,15 +1000,17 @@ export function TheaterPlayer({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={handleNextServer}
-            title="Passer rapidement au serveur suivant si celui-ci ne charge pas"
-            className="hidden min-h-[36px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:inline-flex"
-          >
-            <SkipForward className="h-3.5 w-3.5 shrink-0" />
-            <span>Serveur suivant</span>
-          </button>
+          {!isCinejoy && (
+            <button
+              type="button"
+              onClick={handleNextServer}
+              title="Passer rapidement au serveur suivant si celui-ci ne charge pas"
+              className="hidden min-h-[36px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:inline-flex"
+            >
+              <SkipForward className="h-3.5 w-3.5 shrink-0" />
+              <span>Serveur suivant</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -715,32 +1063,101 @@ export function TheaterPlayer({
           </button>
         )}
 
-        {!frameLoaded && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-zinc-400">
-            <div className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-[#e50914]" />
-            <span className="text-[0.8rem]">
-              Chargement {activeProvider === "p2" ? `Source 1 · ${activeFlowLabel}` : `Source 2 · ${activeFrameLabel}`}…
-            </span>
-          </div>
-        )}
+        {isCinejoy ? (
+          <>
+            <video
+              ref={videoRef}
+              controls
+              autoPlay
+              playsInline
+              preload="auto"
+              poster={item.posterUrl || undefined}
+              onTimeUpdate={(e) => {
+                if (!onProgressUpdate) return;
+                const v = e.currentTarget;
+                if (v.duration > 0 && v.currentTime >= 0) {
+                  const ratio = Math.max(0.06, Math.min(1, v.currentTime / v.duration));
+                  receivedRealProgressRef.current = true;
+                  if (Math.abs(ratio - lastReportedRef.current) >= 0.02) {
+                    lastReportedRef.current = ratio;
+                    onProgressUpdate(item, ratio, season, episode);
+                  }
+                }
+              }}
+              className={
+                cjError !== null
+                  ? "hidden"
+                  : "absolute inset-0 z-10 block h-full w-full bg-black object-contain outline-none"
+              }
+            />
+            {cjError !== null && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3.5 overflow-y-auto bg-[#070709] px-5 py-6 text-center">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/45 bg-emerald-500/10 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-emerald-300">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>Source 1</span>
+                </div>
+                <div className="font-display max-w-[640px] text-[clamp(1.15rem,4.4vw,1.65rem)] font-extrabold leading-tight text-white">
+                  {item.title}
+                  {isTv ? ` — S${pad2(season)} E${pad2(episode)}` : ""}
+                </div>
+                <p className="m-0 max-w-[470px] text-[0.82rem] leading-relaxed text-zinc-400">
+                  Le flux intégré de la Source 1 n&apos;est pas disponible pour{" "}
+                  {isTv ? "cet épisode" : "ce film"}
+                  {cjError ? ` (${cjError})` : ""}. Ouvre la page officielle dans un nouvel
+                  onglet, ou passe à la Source 2 / Source 3.
+                </p>
+                <a
+                  href={cjWatchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-2.5 text-[0.88rem] font-bold text-white no-underline shadow-[0_10px_28px_rgba(16,185,129,0.28)] transition-colors hover:bg-emerald-500"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>Ouvrir la page officielle</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                </a>
+                <p className="m-0 max-w-[440px] text-[0.72rem] text-zinc-500">
+                  Les Sources 2 et 3 restent lisibles directement dans l&apos;application.
+                </p>
+              </div>
+            )}
+            {cjLoading && cjError === null && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/80 text-zinc-300">
+                <div className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-emerald-500" />
+                <span className="text-[0.8rem]">Chargement du flux…</span>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {!frameLoaded && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-zinc-400">
+                <div className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-[#e50914]" />
+                <span className="text-[0.8rem]">
+                  Chargement {activeProviderLabel}…
+                </span>
+              </div>
+            )}
 
-        <iframe
-          ref={iframeRef}
-          key={iframeKey}
-          src={playerUrl}
-          title={item.title}
-          loading="eager"
-          onLoad={() => setFrameLoaded(true)}
-          onError={() => {
-            if (activeProvider === "p2" && autoFailover && !failoverExhausted) {
-              requestSwitchPermission("error");
-            }
-          }}
-          className="absolute inset-0 z-10 block h-full w-full border-0 bg-black"
-          allow="autoplay; encrypted-media; picture-in-picture; screen-wake-lock"
-          referrerPolicy="no-referrer"
-          {...(useSandbox ? { sandbox: SANDBOX_FLAGS } : {})}
-        />
+            <iframe
+              ref={iframeRef}
+              key={iframeKey}
+              src={playerUrl}
+              title={item.title}
+              loading="eager"
+              onLoad={() => setFrameLoaded(true)}
+              onError={() => {
+                if (activeProvider === "p2" && autoFailover && !failoverExhausted) {
+                  requestSwitchPermission("error");
+                }
+              }}
+              className="absolute inset-0 z-10 block h-full w-full border-0 bg-black"
+              allow="autoplay; encrypted-media; picture-in-picture; screen-wake-lock"
+              referrerPolicy="no-referrer"
+              {...(useSandbox ? { sandbox: SANDBOX_FLAGS } : {})}
+            />
+          </>
+        )}
 
         {/* Permission prompt after 20s or server error — never skips without user click */}
         {pendingNextServer && activeProvider === "p2" && !episodesOpen && (
@@ -920,28 +1337,28 @@ export function TheaterPlayer({
           </span>
           <button
             type="button"
-            onClick={() => onProviderChange("p2")}
-            title="Source 1 (avec pubs possibles)"
+            onClick={() => onProviderChange("p3")}
+            title="Source 1 — lecteur intégré (sans publicité)"
             className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
-              activeProvider === "p2"
-                ? "border-[#e50914] bg-[#e50914] text-white shadow-[0_4px_14px_rgba(229,9,20,0.35)]"
-                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-white/30"
+              activeProvider === "p3"
+                ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
+                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-emerald-500/45"
             }`}
           >
-            <AlertCircle
+            <ShieldCheck
               className={`h-3.5 w-3.5 shrink-0 ${
-                activeProvider === "p2" ? "text-white" : "text-amber-400"
+                activeProvider === "p3" ? "text-white" : "text-emerald-400"
               }`}
             />
             <span>Source 1</span>
             <span
               className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
-                activeProvider === "p2"
+                activeProvider === "p3"
                   ? "bg-black/25 text-white"
-                  : "bg-amber-500/15 text-amber-300"
+                  : "bg-emerald-500/15 text-emerald-300"
               }`}
             >
-              Ads
+              Aucune ads
             </span>
           </button>
           <button
@@ -970,16 +1387,44 @@ export function TheaterPlayer({
               Aucune ads
             </span>
           </button>
-
           <button
             type="button"
-            onClick={handleNextServer}
-            title="Passer rapidement au serveur suivant"
-            className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[0.74rem] font-semibold text-zinc-100 active:bg-white/15 sm:hidden"
+            onClick={() => onProviderChange("p2")}
+            title="Source 3 (avec pubs possibles)"
+            className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
+              activeProvider === "p2"
+                ? "border-[#e50914] bg-[#e50914] text-white shadow-[0_4px_14px_rgba(229,9,20,0.35)]"
+                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-white/30"
+            }`}
           >
-            <SkipForward className="h-3.5 w-3.5 shrink-0" />
-            <span>Suivant</span>
+            <AlertCircle
+              className={`h-3.5 w-3.5 shrink-0 ${
+                activeProvider === "p2" ? "text-white" : "text-amber-400"
+              }`}
+            />
+            <span>Source 3</span>
+            <span
+              className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
+                activeProvider === "p2"
+                  ? "bg-black/25 text-white"
+                  : "bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              Ads
+            </span>
           </button>
+
+          {!isCinejoy && (
+            <button
+              type="button"
+              onClick={handleNextServer}
+              title="Passer rapidement au serveur suivant"
+              className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[0.74rem] font-semibold text-zinc-100 active:bg-white/15 sm:hidden"
+            >
+              <SkipForward className="h-3.5 w-3.5 shrink-0" />
+              <span>Suivant</span>
+            </button>
+          )}
 
           <span
             title="Anti-pub ON · Strict actif en permanence"
@@ -1023,8 +1468,32 @@ export function TheaterPlayer({
           )}
         </div>
 
-        {/* Restored Server Selector Row */}
-        {activeProvider === "p2" ? (
+        {/* Restored Server / Subtitles Selector Row */}
+        {isCinejoy ? (
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
+            <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
+              <Subtitles className="h-3.5 w-3.5 text-zinc-500" />
+              <span>Sous-titres</span>
+            </span>
+            <select
+              value={activeSubLang}
+              onChange={(e) => onSubLangChange(e.target.value)}
+              aria-label="Langue des sous-titres"
+              title="Sous-titres de la Source 1 (AR / FR / EN)"
+              className="min-h-[32px] shrink-0 cursor-pointer rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.74rem] font-semibold text-white outline-none transition-colors hover:border-emerald-500/45 focus:border-emerald-500"
+            >
+              <option value="ar">Sous-titres : AR</option>
+              <option value="fr">Sous-titres : FR</option>
+              <option value="en">Sous-titres : EN</option>
+              <option value="off">Sous-titres : Off</option>
+            </select>
+            {cjSubStatus && (
+              <span className="whitespace-nowrap text-[0.72rem] font-semibold text-emerald-300">
+                {cjSubStatus}
+              </span>
+            )}
+          </div>
+        ) : activeProvider === "p2" ? (
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
             <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
               <Server className="h-3.5 w-3.5 text-zinc-500" />
@@ -1044,7 +1513,7 @@ export function TheaterPlayer({
                     onProviderChange("p2");
                     onFlowServerChange(srv.id);
                   }}
-                  title={`Source 1 — ${srv.label}`}
+                  title={`Source 3 — ${srv.label}`}
                   className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
                     isActive
                       ? "border-[#e50914] bg-[#e50914] text-white"
