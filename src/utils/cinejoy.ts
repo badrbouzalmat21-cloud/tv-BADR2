@@ -4,6 +4,7 @@ import { loadDlData } from "./stream";
 export const CINEJOY_BASE = "https://cinejoy.pk";
 export const VEDGE_BASE = "https://vedge.cursed.st";
 const CJ_SUBS_API = "https://subs2.wing.st/subtitles";
+const STREMIO_SUBS_API = "https://opensubtitles-v3.strem.io/subtitles";
 
 export const CJ_SUB_LABELS: Record<string, string> = {
   ar: "العربية",
@@ -17,6 +18,10 @@ export interface CinejoySubCandidate {
   type?: string;
   display?: string;
   voteRef?: boolean | number | string;
+  fpsMilli?: number;
+  season?: number;
+  episode?: number;
+  source?: "stremio" | "wing";
 }
 
 export interface CinejoySubOptionGroup {
@@ -64,7 +69,9 @@ export async function resolveItemImdbId(item: CatalogItem): Promise<string> {
 }
 
 const subListCache = new Map<string, Promise<CinejoySubCandidate[]>>();
+const subResolvedCache = new Map<string, CinejoySubCandidate[]>();
 const subCacheKeys: string[] = [];
+const prefetchInFlight = new Set<string>();
 
 const subVttCache = new Map<string, string>();
 const subVttKeys: string[] = [];
@@ -84,7 +91,7 @@ function cacheVtt(url: string, vtt: string): void {
   if (subVttCache.has(url)) return;
   subVttCache.set(url, vtt);
   subVttKeys.push(url);
-  while (subVttKeys.length > 36) {
+  while (subVttKeys.length > 48) {
     const oldest = subVttKeys.shift();
     if (oldest) {
       subVttCache.delete(oldest);
@@ -121,23 +128,95 @@ function cinejoySubApiUrl(item: CatalogItem, season: number, episode: number): s
   return `${CJ_SUBS_API}?${q}`;
 }
 
-async function fetchSubListJson(url: string): Promise<CinejoySubCandidate[]> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const r = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, 6500);
-      if (!r.ok) throw new Error(`http ${r.status}`);
-      const j = (await r.json()) as { subtitles?: CinejoySubCandidate[] };
-      if (!Array.isArray(j?.subtitles)) return [];
-      return j.subtitles;
-    } catch (err) {
-      lastErr = err;
-      if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      }
+function stremioSubApiUrl(
+  imdbId: string,
+  isTv: boolean,
+  season: number,
+  episode: number
+): string {
+  const clean = imdbId.trim();
+  if (isTv) {
+    return `${STREMIO_SUBS_API}/series/${encodeURIComponent(clean)}:${encodeURIComponent(season || 1)}:${encodeURIComponent(episode || 1)}.json`;
+  }
+  return `${STREMIO_SUBS_API}/movie/${encodeURIComponent(clean)}.json`;
+}
+
+interface RawStremioSub {
+  url?: string;
+  lang?: string;
+  subtitleFileName?: string;
+  movieReleaseName?: string;
+  releaseFormat?: string;
+  fpsMilli?: number;
+  season?: number;
+  episode?: number;
+}
+
+async function fetchStremioArabicSubs(
+  imdbId: string,
+  isTv: boolean,
+  season: number,
+  episode: number
+): Promise<CinejoySubCandidate[]> {
+  if (!/^tt\d+$/.test(imdbId.trim())) return [];
+  const r = await fetchWithTimeout(
+    stremioSubApiUrl(imdbId, isTv, season, episode),
+    { headers: { Accept: "application/json" } },
+    3500
+  );
+  if (!r.ok) return [];
+  const j = (await r.json()) as { subtitles?: RawStremioSub[] };
+  if (!Array.isArray(j?.subtitles)) return [];
+
+  const targetS = season || 1;
+  const targetE = episode || 1;
+  const out: CinejoySubCandidate[] = [];
+  for (const s of j.subtitles) {
+    if (!s || !s.url) continue;
+    const l = String(s.lang ?? "").trim().toLowerCase();
+    if (!(l === "ara" || l === "ar" || l === "arabic" || l.startsWith("ar-") || l.startsWith("ar_"))) {
+      continue;
+    }
+    if (isTv) {
+      const sNum = Number(s.season);
+      const eNum = Number(s.episode);
+      if (sNum > 0 && sNum !== targetS) continue;
+      if (eNum > 0 && eNum !== targetE) continue;
+    }
+    const display =
+      (s.subtitleFileName || s.movieReleaseName || "Arabic").trim();
+    out.push({
+      url: s.url,
+      language: "ar",
+      type: "srt",
+      display,
+      voteRef: Boolean(s.releaseFormat || s.fpsMilli),
+      fpsMilli: typeof s.fpsMilli === "number" ? s.fpsMilli : undefined,
+      season: typeof s.season === "number" ? s.season : undefined,
+      episode: typeof s.episode === "number" ? s.episode : undefined,
+      source: "stremio",
+    });
+  }
+  return out;
+}
+
+async function fetchWingSubListJson(url: string, timeoutMs = 4000): Promise<CinejoySubCandidate[]> {
+  const r = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, timeoutMs);
+  if (!r.ok) throw new Error(`http ${r.status}`);
+  const j = (await r.json()) as { subtitles?: CinejoySubCandidate[] };
+  if (!Array.isArray(j?.subtitles)) return [];
+  return j.subtitles.map((s) => ({ ...s, source: "wing" as const }));
+}
+
+function storeSubCacheKey(key: string): void {
+  subCacheKeys.push(key);
+  while (subCacheKeys.length > 18) {
+    const oldKey = subCacheKeys.shift();
+    if (oldKey && oldKey !== key) {
+      subListCache.delete(oldKey);
+      subResolvedCache.delete(oldKey);
     }
   }
-  throw lastErr ?? new Error("subtitle fetch failed");
 }
 
 export function fetchCinejoySubList(
@@ -149,18 +228,67 @@ export function fetchCinejoySubList(
   const cached = subListCache.get(key);
   if (cached) return cached;
 
-  const p = fetchSubListJson(cinejoySubApiUrl(item, season, episode)).catch((err) => {
-    subListCache.delete(key);
-    throw err;
+  const isTv = item.type === "tv";
+  const directImdb = (item.imdbId ?? "").trim();
+
+  // Race fast OpenSubtitles (Stremio, ~100-200ms) with wing.st (~250ms warm, up to 37s cold!)
+  const wingPromise = fetchWingSubListJson(cinejoySubApiUrl(item, season, episode), 4000)
+    .then((list) => list.filter((s) => matchesLang(s.language, "ar")))
+    .catch(() => [] as CinejoySubCandidate[]);
+
+  const stremioPromise: Promise<CinejoySubCandidate[]> = /^tt\d+$/.test(directImdb)
+    ? fetchStremioArabicSubs(directImdb, isTv, season, episode).catch(() => [])
+    : resolveItemImdbId(item)
+        .then((resolved) =>
+          resolved ? fetchStremioArabicSubs(resolved, isTv, season, episode) : []
+        )
+        .catch(() => []);
+
+  // Resolve immediately with whichever provider returns Arabic tracks FIRST
+  const racePromise = new Promise<CinejoySubCandidate[]>((resolve) => {
+    let settled = false;
+    let remaining = 2;
+    const accumulated: CinejoySubCandidate[] = [];
+
+    const finishOne = (list: CinejoySubCandidate[]) => {
+      if (list.length > 0) {
+        accumulated.push(...list);
+        const existing = subResolvedCache.get(key) ?? [];
+        const merged = [...existing, ...list];
+        subResolvedCache.set(key, merged);
+        if (!settled) {
+          settled = true;
+          resolve(merged);
+        }
+      }
+      remaining -= 1;
+      if (remaining === 0 && !settled) {
+        settled = true;
+        resolve(accumulated);
+      }
+    };
+
+    stremioPromise.then(finishOne);
+    wingPromise.then(finishOne);
+  }).then(async (firstResult) => {
+    if (firstResult.length > 0) return firstResult;
+    // Both failed/empty on first pass — one fast retry against wing.st as backup
+    try {
+      const retry = await fetchWingSubListJson(cinejoySubApiUrl(item, season, episode), 5000);
+      const arOnly = retry.filter((s) => matchesLang(s.language, "ar"));
+      if (arOnly.length > 0) {
+        subResolvedCache.set(key, arOnly);
+      }
+      return arOnly;
+    } catch {
+      subListCache.delete(key);
+      return [];
+    }
   });
 
-  subListCache.set(key, p);
-  subCacheKeys.push(key);
-  while (subCacheKeys.length > 12) {
-    const oldKey = subCacheKeys.shift();
-    if (oldKey && oldKey !== key) subListCache.delete(oldKey);
-  }
-  return p;
+  subListCache.set(key, racePromise);
+  storeSubCacheKey(key);
+  return racePromise;
 }
 
 export function decodeCinejoySubtitle(buf: ArrayBuffer): string {
@@ -537,6 +665,49 @@ export function formatSubOptionLabel(
   return `${prefix} · ${short}`;
 }
 
+export function getCachedCinejoySubOptions(
+  item: CatalogItem,
+  season: number,
+  episode: number
+): CinejoySubCandidate[] {
+  const key = cinejoySubKey(item, season, episode);
+  const raw = subResolvedCache.get(key);
+  if (!raw || raw.length === 0) return [];
+  const targetYear = item.type === "movie" ? item.year : undefined;
+  const tvContext =
+    item.type === "tv"
+      ? {
+          season: season || 1,
+          episode: episode || 1,
+          titleTokens: normalizeTitleTokens(item.title, item.aliases),
+        }
+      : undefined;
+  return pickCinejoyCandidates(raw, "ar", targetYear, tvContext);
+}
+
+export function getCachedBestArabic(
+  item: CatalogItem,
+  season: number,
+  episode: number
+): { options: CinejoySubCandidate[]; idx: number; vtt: string; stats: SubtitleTimingStats } | null {
+  const options = getCachedCinejoySubOptions(item, season, episode);
+  if (options.length === 0) return null;
+  for (let i = 0; i < options.length; i++) {
+    const url = options[i].url;
+    const vtt = subVttCache.get(url);
+    if (!vtt) continue;
+    let stats = subStatsCache.get(url);
+    if (!stats) {
+      stats = inspectSubtitleVtt(vtt);
+      subStatsCache.set(url, stats);
+    }
+    if (stats.arabicChars >= 20 && stats.cueCount >= 5) {
+      return { options, idx: i, vtt, stats };
+    }
+  }
+  return null;
+}
+
 export async function getCinejoySubOptions(
   item: CatalogItem,
   season: number,
@@ -559,6 +730,32 @@ export async function getCinejoySubOptions(
   return { lang: "ar", isFallback: false, options };
 }
 
+export function prefetchCinejoyArabic(
+  item: CatalogItem | null | undefined,
+  season = 1,
+  episode = 1
+): void {
+  if (!item) return;
+  const key = cinejoySubKey(item, season, episode);
+  if (prefetchInFlight.has(key)) return;
+  if (getCachedBestArabic(item, season, episode)) return;
+
+  prefetchInFlight.add(key);
+  getCinejoySubOptions(item, season, episode, "ar")
+    .then(async (group) => {
+      if (!group || group.options.length === 0) return;
+      // Pre-download top 2 Arabic tracks in parallel so playback starts with subtitles in RAM
+      const top = group.options.slice(0, item.type === "tv" ? 3 : 2);
+      await Promise.allSettled(
+        top.map((cand) => loadCinejoySubtitleWithStats(cand, () => false))
+      );
+    })
+    .catch(() => {})
+    .finally(() => {
+      prefetchInFlight.delete(key);
+    });
+}
+
 export async function loadCinejoySubtitleWithStats(
   cand: CinejoySubCandidate,
   isCancelled: () => boolean
@@ -574,7 +771,7 @@ export async function loadCinejoySubtitleWithStats(
   }
 
   try {
-    const res = await fetchWithTimeout(cand.url, undefined, 5000);
+    const res = await fetchWithTimeout(cand.url, undefined, 3500);
     if (!res.ok) return null;
     const buf = await res.arrayBuffer();
     if (isCancelled()) return null;

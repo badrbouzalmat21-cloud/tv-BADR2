@@ -21,6 +21,7 @@ import { HeroCarousel } from "./components/HeroCarousel";
 import { IntroSplash } from "./components/IntroSplash";
 import { LandscapeCard } from "./components/LandscapeCard";
 import { TheaterPlayer } from "./components/TheaterPlayer";
+import { prefetchCinejoyArabic } from "./utils/cinejoy";
 import {
   CATALOG,
   GENRES,
@@ -438,6 +439,7 @@ export default function App() {
   );
 
   const handlePlay = useCallback((item: CatalogItem, season = 1, episode = 1) => {
+    prefetchCinejoyArabic(item, season, episode);
     setActiveProvider("p3");
     setActiveSubLang("ar");
     setPlaySeason(season);
@@ -449,8 +451,10 @@ export default function App() {
   }, []);
 
   const handleOpenInfo = useCallback((item: CatalogItem) => {
+    const entry = watchProgress[`${item.type}:${item.id}`];
+    prefetchCinejoyArabic(item, entry?.season ?? 1, entry?.episode ?? 1);
     setDetailsItem(item);
-  }, []);
+  }, [watchProgress]);
 
   const handleOpenDownload = useCallback(
     (item: CatalogItem, season = 1, episode = 1) => {

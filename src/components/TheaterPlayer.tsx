@@ -28,6 +28,7 @@ import {
   CJ_SUB_LABELS,
   formatShortDuration,
   formatSubOptionLabel,
+  getCachedBestArabic,
   getCinejoySubOptions,
   loadCinejoySubtitleWithStats,
   resolveItemImdbId,
@@ -744,19 +745,51 @@ export function TheaterPlayer({
     cjOptionsRef.current = [];
     cjSubIdxRef.current = 0;
 
-    setCjSubStatus("Sous-titres AR…");
-    setCjSubOptions([]);
-    setCjSubIdx(0);
+    const cachedReady = getCachedBestArabic(item, season, episode);
+    let preAttached = false;
+    if (cachedReady) {
+      const totalCached = cachedReady.options.length;
+      cjOptionsRef.current = cachedReady.options;
+      cjLoadedByIdxRef.current.set(cachedReady.idx, {
+        vtt: cachedReady.vtt,
+        stats: cachedReady.stats,
+      });
+      setCjSubOptions(cachedReady.options);
+      setCjSubLangResolved("ar");
+      if (attachCinejoyTrack(cachedReady.vtt, "ar", cachedReady.idx, false)) {
+        preAttached = true;
+        cjSubIdxRef.current = cachedReady.idx;
+        cjCurrentStatsRef.current = cachedReady.stats;
+        setCjSubIdx(cachedReady.idx);
+        const durTag = formatShortDuration(cachedReady.stats.dialogueLastSec);
+        setCjSubStatus(`AR ${cachedReady.idx + 1}/${totalCached}${durTag ? ` · ${durTag}` : ""} ✓`);
+      }
+    }
+
+    if (!preAttached) {
+      setCjSubStatus("Sous-titres AR…");
+      setCjSubOptions([]);
+      setCjSubIdx(0);
+    }
     let disposed = false;
 
     const isCancelled = () => disposed || token !== cjSubTokenRef.current;
+
+    // If a cached track already attached instantly on a movie, no extra network wait needed
+    if (preAttached && item.type === "movie") {
+      return () => {
+        disposed = true;
+      };
+    }
 
     getCinejoySubOptions(item, season, episode, "ar")
       .then(async (group) => {
         if (isCancelled()) return;
         if (!group || group.options.length === 0) {
-          clearCinejoyTrack();
-          setCjSubStatus("Sous-titres AR indisponibles");
+          if (!preAttached) {
+            clearCinejoyTrack();
+            setCjSubStatus("Sous-titres AR indisponibles");
+          }
           return;
         }
         const total = group.options.length;
@@ -765,7 +798,7 @@ export function TheaterPlayer({
         setCjSubLangResolved("ar");
 
         const loadedMap = cjLoadedByIdxRef.current;
-        let attachedAny = false;
+        let attachedAny = preAttached;
 
         // First: probe top candidates fast in parallel (up to 8 on TV, 4 on movies) so we never stall on dead mirrors
         const batchSize = item.type === "tv" ? Math.min(8, total) : Math.min(4, total);
