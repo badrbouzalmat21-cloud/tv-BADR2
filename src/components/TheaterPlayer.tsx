@@ -3,7 +3,6 @@ import Hls from "hls.js";
 import {
   ArrowLeft,
   Download,
-  ExternalLink,
   ListVideo,
   Maximize2,
   Minimize2,
@@ -23,7 +22,6 @@ import {
   type ShieldMode,
 } from "../utils/adShield";
 import {
-  buildCinejoyWatchUrl,
   buildVedgeUrl,
   CJ_SUB_LABELS,
   formatShortDuration,
@@ -206,9 +204,6 @@ export function TheaterPlayer({
     item && cjImdbId
       ? buildVedgeUrl(cjImdbId, isTv ? "tv" : "movie", isTv ? season : "", isTv ? episode : "")
       : "";
-  const cjWatchUrl = item
-    ? buildCinejoyWatchUrl(item.id, isTv ? season : "", isTv ? episode : "")
-    : "";
 
   // Always request Arabic subtitles automatically where supported
   const playerUrl =
@@ -531,7 +526,7 @@ export function TheaterPlayer({
           }
           const code = data.response?.code;
           if (code === 404 || data.details === "manifestLoadError") {
-            fail("flux introuvable");
+            fail("indisponible");
           } else {
             fail("erreur de lecture");
           }
@@ -1324,33 +1319,45 @@ export function TheaterPlayer({
             />
             {cjError !== null && (
               <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3.5 overflow-y-auto bg-[#070709] px-5 py-6 text-center">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/45 bg-emerald-500/10 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-emerald-300">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span>Source 1</span>
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e50914]/45 bg-[#e50914]/10 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-[#ff4d57]">
+                  <span>Contenu indisponible</span>
                 </div>
                 <div className="font-display max-w-[640px] text-[clamp(1.15rem,4.4vw,1.65rem)] font-extrabold leading-tight text-white">
                   {item.title}
                   {isTv ? ` — S${pad2(season)} E${pad2(episode)}` : ""}
                 </div>
-                <p className="m-0 max-w-[470px] text-[0.82rem] leading-relaxed text-zinc-400">
-                  Le flux intégré de la Source 1 n&apos;est pas disponible pour{" "}
-                  {isTv ? "cet épisode" : "ce film"}
-                  {cjError ? ` (${cjError})` : ""}. Ouvre la page officielle dans un nouvel
-                  onglet, ou passe à la Source 2 / Source 3.
+                <p className="m-0 max-w-[460px] text-[0.84rem] leading-relaxed text-zinc-400">
+                  {isTv
+                    ? "Cette série ou cet épisode n'est plus disponible pour le moment."
+                    : "Ce film n'est plus disponible pour le moment."}
+                  {" "}Vous pouvez essayer une autre source ou revenir au catalogue.
                 </p>
-                <a
-                  href={cjWatchUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-2.5 text-[0.88rem] font-bold text-white no-underline shadow-[0_10px_28px_rgba(16,185,129,0.28)] transition-colors hover:bg-emerald-500"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>Ouvrir la page officielle</span>
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                </a>
-                <p className="m-0 max-w-[440px] text-[0.72rem] text-zinc-500">
-                  Les Sources 2 et 3 restent lisibles directement dans l&apos;application.
-                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onProviderChange("p2")}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-full border border-emerald-500/50 bg-emerald-600/20 px-5 text-[0.84rem] font-bold text-emerald-200 transition-colors hover:bg-emerald-600/35"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span>Essayer Source 2</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onProviderChange("p1")}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.08] px-5 text-[0.84rem] font-bold text-white transition-colors hover:bg-white/[0.16]"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span>Essayer Source 3</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/15 bg-transparent px-5 text-[0.84rem] font-semibold text-zinc-300 transition-colors hover:border-white/35 hover:text-white"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Retour</span>
+                  </button>
+                </div>
               </div>
             )}
             {cjLoading && cjError === null && (

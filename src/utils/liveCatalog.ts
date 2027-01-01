@@ -14,7 +14,17 @@ type CompactCatalogTuple = [
   runtime: string,
   episodesPerSeason?: number[],
   cast?: string[],
+  platformCodes?: string,
 ];
+
+const PLATFORM_CODE_MAP: Record<string, string> = {
+  n: "netflix",
+  h: "max",
+  d: "disney",
+  p: "prime",
+  a: "apple",
+  s: "shahid",
+};
 
 interface CinemetaMeta {
   id?: string;
@@ -112,13 +122,20 @@ function computeSeasons(videos?: { season?: number }[]): number[] {
 }
 
 function unpackTuple(row: CompactCatalogTuple): CatalogItem {
-  const [id, imdbId, kind, title, year, rating, genre, director, synopsis, runtime, eps, cast] =
+  const [id, imdbId, kind, title, year, rating, genre, director, synopsis, runtime, eps, cast, platformCodes] =
     row;
   const type: MediaType = kind === "t" ? "tv" : "movie";
   const [from, via, to] = hashPalette(id);
   const episodesPerSeason = type === "tv" && Array.isArray(eps) && eps.length > 0 ? eps : [];
   const seasons = type === "tv" ? Math.max(1, episodesPerSeason.length) : 0;
   const cleanCast = Array.isArray(cast) ? cast.filter(Boolean) : [];
+  const platforms =
+    typeof platformCodes === "string" && platformCodes.length > 0
+      ? platformCodes
+          .split("")
+          .map((ch) => PLATFORM_CODE_MAP[ch])
+          .filter((v): v is string => Boolean(v))
+      : undefined;
   return {
     id,
     imdbId,
@@ -136,6 +153,7 @@ function unpackTuple(row: CompactCatalogTuple): CatalogItem {
     backdropUrl: `https://images.metahub.space/background/large/${imdbId}/img`,
     seasons,
     episodesPerSeason,
+    platforms,
     from,
     via,
     to,

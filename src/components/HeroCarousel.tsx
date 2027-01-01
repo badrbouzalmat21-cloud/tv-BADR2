@@ -7,6 +7,7 @@ interface HeroCarouselProps {
   slides: CatalogItem[];
   watchlist: string[];
   paused: boolean;
+  hasTopBar?: boolean;
   onPlay: (item: CatalogItem) => void;
   onInfo: (item: CatalogItem) => void;
   onDownload: (item: CatalogItem) => void;
@@ -17,6 +18,7 @@ export function HeroCarousel({
   slides,
   watchlist,
   paused,
+  hasTopBar = false,
   onPlay,
   onInfo,
   onDownload,
@@ -147,7 +149,11 @@ export function HeroCarousel({
       )}
 
       {/* Content */}
-      <div className="relative z-10 mx-auto w-[min(1360px,92%)] pb-7 pt-24 sm:w-[min(1360px,94%)] sm:pb-10 sm:pt-24">
+      <div
+        className={`relative z-10 mx-auto w-[min(1360px,92%)] pb-7 sm:w-[min(1360px,94%)] sm:pb-10 ${
+          hasTopBar ? "pt-32 sm:pt-36 lg:pt-24" : "pt-24"
+        }`}
+      >
         <div className="max-w-[640px]">
           <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.72rem] tabular-nums text-zinc-200/95 sm:mb-2.5 sm:gap-x-2 sm:text-[0.76rem]">
             <span className="font-bold text-[#ff3b46]">

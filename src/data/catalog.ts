@@ -19,6 +19,7 @@ export interface CatalogItem {
   backdropUrl?: string;
   seasons?: number;
   episodesPerSeason?: number[];
+  platforms?: string[];
   from: string;
   via: string;
   to: string;

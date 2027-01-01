@@ -20,6 +20,13 @@ import { DownloadSheet } from "./components/DownloadSheet";
 import { HeroCarousel } from "./components/HeroCarousel";
 import { IntroSplash } from "./components/IntroSplash";
 import { LandscapeCard } from "./components/LandscapeCard";
+import {
+  matchesPlatform,
+  PlatformHeaderBar,
+  PlatformMobileBar,
+  PLATFORMS,
+  type PlatformKey,
+} from "./components/PlatformBar";
 import { TheaterPlayer } from "./components/TheaterPlayer";
 import { prefetchCinejoyArabic } from "./utils/cinejoy";
 import {
@@ -110,6 +117,7 @@ export default function App() {
   const [activeNav, setActiveNav] = useState<NavKey>("all");
   const [navStack, setNavStack] = useState<NavKey[]>([]);
   const [activeGenre, setActiveGenre] = useState<string>("Tout");
+  const [activePlatform, setActivePlatform] = useState<PlatformKey>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
 
@@ -157,7 +165,7 @@ export default function App() {
     return installPopupGuard();
   }, []);
 
-  // Load curated top famous released catalog (832 extra titles => 1,063 total)
+  // Load curated top famous released catalog (4,767 extra titles => 5,000 total)
   useEffect(() => {
     let cancelled = false;
     loadExtraCatalog().then((items) => {
@@ -173,7 +181,7 @@ export default function App() {
   // Reset grid pagination when switching filters/nav/search
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeNav, activeGenre, searchQuery]);
+  }, [activeNav, activeGenre, activePlatform, searchQuery]);
 
   const allCatalogItems = useMemo(() => {
     const map = new Map<string, CatalogItem>();
@@ -296,6 +304,9 @@ export default function App() {
     const q = searchQuery.trim();
     return scopedItems
       .filter((item) => {
+        if (activePlatform !== "all" && !matchesPlatform(item, activePlatform)) {
+          return false;
+        }
         if (activeGenre !== "Tout" && item.genre !== activeGenre) return false;
         if (!itemMatchesQuery(item, q)) return false;
         return true;
@@ -308,7 +319,7 @@ export default function App() {
           rank2027Score(a, top10Set.has(aKey), heroSet.has(aKey));
         return diff !== 0 ? diff : b.year - a.year;
       });
-  }, [scopedItems, activeGenre, searchQuery, top10Set, heroSet]);
+  }, [scopedItems, activePlatform, activeGenre, searchQuery, top10Set, heroSet]);
 
   const totalPages = Math.max(1, Math.ceil(filteredGridItems.length / GRID_PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -333,11 +344,26 @@ export default function App() {
   }, [allCatalogItems]);
 
   const isSearching = Boolean(searchQuery.trim());
+  const isPlatformFiltered = activePlatform !== "all";
+  const activePlatformLabel = useMemo(
+    () => PLATFORMS.find((p) => p.key === activePlatform)?.fullLabel ?? "",
+    [activePlatform]
+  );
   const showStackedRows =
-    !isSearching && activeGenre === "Tout" && activeNav !== "saved";
-  const showHero = activeNav === "all" && !isSearching && activeGenre === "Tout";
+    !isSearching &&
+    !isPlatformFiltered &&
+    activeGenre === "Tout" &&
+    activeNav !== "saved";
+  const showHero =
+    activeNav === "all" &&
+    !isSearching &&
+    !isPlatformFiltered &&
+    activeGenre === "Tout";
   const showBackButton =
-    activeNav !== "all" || activeGenre !== "Tout" || isSearching;
+    activeNav !== "all" ||
+    activeGenre !== "Tout" ||
+    isPlatformFiltered ||
+    isSearching;
 
   // Persist user preferences
   useEffect(() => {
@@ -388,6 +414,7 @@ export default function App() {
     (next: NavKey) => {
       if (next === activeNav) {
         setActiveGenre("Tout");
+        setActivePlatform("all");
         setSearchQuery("");
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
@@ -395,6 +422,7 @@ export default function App() {
       setNavStack((prev) => [...prev, activeNav]);
       setActiveNav(next);
       setActiveGenre("Tout");
+      setActivePlatform("all");
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
     [activeNav]
@@ -410,18 +438,24 @@ export default function App() {
       setActiveGenre("Tout");
       return;
     }
+    if (isPlatformFiltered) {
+      setActivePlatform("all");
+      return;
+    }
     if (navStack.length > 0) {
       const prev = navStack[navStack.length - 1];
       setNavStack((s) => s.slice(0, -1));
       setActiveNav(prev);
       setActiveGenre("Tout");
+      setActivePlatform("all");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     setActiveNav("all");
     setActiveGenre("Tout");
+    setActivePlatform("all");
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [isSearching, activeGenre, navStack]);
+  }, [isSearching, activeGenre, isPlatformFiltered, navStack]);
 
   const handleToggleSave = useCallback((id: string) => {
     setWatchlist((prev) =>
@@ -510,14 +544,14 @@ export default function App() {
       <div className={playingItem ? "invisible pointer-events-none" : ""}>
       {/* Sticky Header — sleek single-row app bar on mobile, classic 3-zone bar on desktop */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0b0e]/92 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 w-[min(1440px,96%)] items-center justify-between gap-3 md:h-16 xl:grid xl:grid-cols-[1fr_minmax(280px,420px)_1fr]">
+        <div className="mx-auto flex h-14 w-[min(1440px,96%)] items-center justify-between gap-3 md:h-16 lg:gap-3.5 xl:gap-4">
           {/* Left zone: Brand + Desktop inline nav */}
-          <div className="flex min-w-0 items-center gap-5 xl:justify-self-start">
+          <div className="flex min-w-0 shrink-0 items-center gap-4 xl:gap-5">
             <BrandLogo onClick={() => window.location.reload()} />
 
             {/* Desktop nav (inline) */}
             <nav
-              className="hidden items-center gap-1.5 md:flex"
+              className="hidden items-center gap-1 md:flex xl:gap-1.5"
               aria-label="Navigation principale"
             >
               {NAV_ITEMS.map((nav) => {
@@ -527,7 +561,7 @@ export default function App() {
                     key={nav.key}
                     type="button"
                     onClick={() => navigate(nav.key)}
-                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border-0 px-3 py-1 text-[0.85rem] font-semibold transition-colors ${
+                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-md border-0 px-2.5 py-1 text-[0.83rem] font-semibold transition-colors xl:px-3 xl:text-[0.85rem] ${
                       active
                         ? "bg-[#e50914] text-white"
                         : "bg-transparent text-zinc-300 hover:bg-white/10 hover:text-white"
@@ -550,8 +584,8 @@ export default function App() {
             {searchOpen ? <X className="h-[18px] w-[18px]" /> : <Search className="h-[18px] w-[18px]" />}
           </button>
 
-          {/* Centered Search Bar (Desktop) */}
-          <div className="relative hidden w-full max-w-[420px] flex-1 md:block xl:mx-auto xl:justify-self-center">
+          {/* Search Bar (Desktop) */}
+          <div className="relative hidden min-w-[180px] max-w-[380px] flex-1 md:block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               type="search"
@@ -573,8 +607,14 @@ export default function App() {
             )}
           </div>
 
-          {/* Right spacer for balanced xl 3-column grid */}
-          <div className="hidden xl:block" aria-hidden="true" />
+          {/* Right zone: Desktop 3D glassmorphic streaming platform badges */}
+          <PlatformHeaderBar
+            activePlatform={activePlatform}
+            onSelect={(platform) => {
+              setActivePlatform(platform);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
         </div>
 
         {/* Expandable Search Bar (Mobile) */}
@@ -596,12 +636,30 @@ export default function App() {
       </header>
 
       <main className="pb-16 md:pb-14">
+        {/* Always-accessible transparent floating mobile/tablet platform slider above covers */}
+        <div
+          className={`sticky top-14 z-20 md:top-16 lg:hidden ${
+            showHero
+              ? "-mb-[88px] pt-1.5 sm:-mb-[94px]"
+              : "bg-gradient-to-b from-[#0b0b0e]/90 via-[#0b0b0e]/55 to-transparent pb-1 pt-1.5"
+          }`}
+        >
+          <PlatformMobileBar
+            activePlatform={activePlatform}
+            onSelect={(platform) => {
+              setActivePlatform(platform);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        </div>
+
         {/* Hero Banner on Home */}
         {showHero && (
           <HeroCarousel
             slides={heroSlides}
             watchlist={watchlist}
             paused={Boolean(playingItem || downloadState || detailsItem || showIntro)}
+            hasTopBar
             onPlay={handlePlay}
             onInfo={handleOpenInfo}
             onDownload={(it) => handleOpenDownload(it)}
@@ -640,10 +698,39 @@ export default function App() {
                 );
               })}
             </div>
-            <span className="hidden whitespace-nowrap text-[0.74rem] tabular-nums text-zinc-500 sm:inline">
-              {catalogCounts.movies.toLocaleString("fr-FR")} films ·{" "}
-              {catalogCounts.tvs.toLocaleString("fr-FR")} séries
-            </span>
+            <div
+              className="hidden shrink-0 items-center gap-2 rounded-full border border-white/[0.11] bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(14,14,18,0.82)_100%)] px-3 py-1.5 text-[0.75rem] tabular-nums tracking-[0.04em] text-[#b4b8c2] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md sm:inline-flex"
+              aria-label="Statistiques du catalogue"
+            >
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Film className="h-[13px] w-[13px] text-[#e50914]/90" aria-hidden="true" />
+                <strong className="font-bold text-[#f8fafc]">
+                  {catalogCounts.movies.toLocaleString("fr-FR")}
+                </strong>
+                <span className="text-[0.68rem] uppercase tracking-[0.08em] text-[#8f95a3]">
+                  Films
+                </span>
+              </span>
+
+              <span
+                className="h-3 w-px bg-gradient-to-b from-transparent via-white/25 to-transparent"
+                aria-hidden="true"
+              />
+
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Tv className="h-[13px] w-[13px] text-[#e50914]/90" aria-hidden="true" />
+                <strong className="font-bold text-[#f8fafc]">
+                  {catalogCounts.tvs.toLocaleString("fr-FR")}
+                </strong>
+                <span className="text-[0.68rem] uppercase tracking-[0.08em] text-[#8f95a3]">
+                  Séries
+                </span>
+              </span>
+
+              <span className="hidden items-center gap-1.5 whitespace-nowrap border-l border-[#e50914]/30 pl-2 text-[0.68rem] font-semibold text-zinc-300 md:inline-flex">
+                {catalogCounts.total.toLocaleString("fr-FR")} titres
+              </span>
+            </div>
           </div>
         </div>
 
@@ -756,10 +843,16 @@ export default function App() {
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="m-0 text-[1.25rem] font-extrabold tracking-[-0.02em] text-white sm:text-[1.45rem]">
                 {isSearching
-                  ? `Résultats pour « ${searchQuery.trim()} »`
+                  ? isPlatformFiltered
+                    ? `${activePlatformLabel} · « ${searchQuery.trim()} »`
+                    : `Résultats pour « ${searchQuery.trim()} »`
                   : activeNav === "saved"
                     ? "Ma liste"
-                    : GENRE_ROW_LABELS[activeGenre] ?? activeGenre}
+                    : isPlatformFiltered && activeGenre !== "Tout"
+                      ? `${activePlatformLabel} · ${GENRE_ROW_LABELS[activeGenre] ?? activeGenre}`
+                      : isPlatformFiltered
+                        ? activePlatformLabel
+                        : GENRE_ROW_LABELS[activeGenre] ?? activeGenre}
               </h2>
               <span className="text-[0.8rem] tabular-nums text-zinc-400">
                 {filteredGridItems.length.toLocaleString("fr-FR")}{" "}
