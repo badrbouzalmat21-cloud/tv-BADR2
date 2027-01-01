@@ -3,6 +3,12 @@ import { Check, Info, Play, Plus } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
 import { translateGenre, UI_COPY, type AppLang } from "../utils/i18n";
+import {
+  fetchRichMeta,
+  getCachedLocalizedMeta,
+  localizeRuntime,
+  type RichMediaMeta,
+} from "../utils/liveCatalog";
 
 interface HeroCarouselProps {
   slides: CatalogItem[];
@@ -32,12 +38,17 @@ export function HeroCarousel({
   const [heroIdx, setHeroIdx] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [arMeta, setArMeta] = useState<RichMediaMeta | null>(null);
   const touchStartX = useRef<number | null>(null);
 
   const count = slides.length;
   const activeIdx = count ? heroIdx % count : 0;
   const nextIdx = count > 1 ? (activeIdx + 1) % count : 0;
   const item = slides[activeIdx];
+
+  useEffect(() => {
+    setHeroIdx(0);
+  }, [slides]);
 
   useEffect(() => {
     if (paused || hovered || count <= 1) return;
@@ -47,7 +58,29 @@ export function HeroCarousel({
     return () => window.clearInterval(timer);
   }, [paused, hovered, count]);
 
+  useEffect(() => {
+    if (!item) {
+      setArMeta(null);
+      return;
+    }
+    const cached = getCachedLocalizedMeta(item, lang);
+    setArMeta(cached);
+    let cancelled = false;
+    fetchRichMeta(item, lang)
+      .then((res) => {
+        if (!cancelled && res) setArMeta(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [item, lang]);
+
   if (!item) return null;
+
+  const displayTitle = (lang === "ar" && arMeta?.title) || item.title;
+  const displaySynopsis = arMeta?.description || item.synopsis;
+  const displayRuntime = localizeRuntime(item.runtime, lang);
 
   const isSaved = watchlist.includes(item.id);
   const go = (delta: number) => {
@@ -82,7 +115,13 @@ export function HeroCarousel({
           if (!slide) return null;
           const active = i === activeIdx;
           const heroArt = getHeroArtwork(slide);
-          const primarySrc = heroArt?.url ?? upgradePosterWebp(slide.posterUrl, 1600);
+          const dynamicBackdrop =
+            slide.backdropUrl ||
+            (slide.imdbId && /^tt\d+$/.test(slide.imdbId)
+              ? `https://images.metahub.space/background/large/${slide.imdbId}/img`
+              : undefined);
+          const primarySrc =
+            heroArt?.url ?? dynamicBackdrop ?? upgradePosterWebp(slide.posterUrl, 1200);
           const fallbackSrc = upgradePosterWebp(slide.posterUrl, 1000) ?? slide.posterUrl;
           const primaryBroken = Boolean(brokenImages[`hero:${slide.id}`]);
           const fallbackBroken = Boolean(brokenImages[`fb:${slide.id}`]);
@@ -169,10 +208,10 @@ export function HeroCarousel({
             <span>{translateGenre(item.genre, lang)}</span>
             <span className="opacity-50">·</span>
             <span className="font-semibold text-amber-400">★ {item.rating}</span>
-            {item.runtime && (
+            {displayRuntime && (
               <>
                 <span className="hidden opacity-50 sm:inline">·</span>
-                <span className="hidden text-zinc-300 sm:inline">{item.runtime}</span>
+                <span className="hidden text-zinc-300 sm:inline">{displayRuntime}</span>
               </>
             )}
           </div>
@@ -181,15 +220,15 @@ export function HeroCarousel({
             dir="auto"
             className="font-display m-0 text-balance text-[clamp(1.75rem,7.2vw,3.3rem)] font-black leading-[1.04] tracking-[-0.03em] text-white drop-shadow-[0_3px_16px_rgba(0,0,0,0.85)]"
           >
-            {item.title}
+            {displayTitle}
           </h1>
 
-          {item.synopsis && (
+          {displaySynopsis && (
             <p
               dir="auto"
               className="mt-2.5 line-clamp-2 max-w-[54ch] text-[0.84rem] leading-relaxed text-zinc-100/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:mt-3 sm:line-clamp-3 sm:text-[0.96rem]"
             >
-              {item.synopsis}
+              {displaySynopsis}
             </p>
           )}
 

@@ -5,7 +5,11 @@ import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
 import { translateGenre, UI_COPY, type AppLang } from "../utils/i18n";
 import {
   fetchRichMeta,
+  getCachedLocalizedMeta,
   isPlaceholderSynopsis,
+  localizeCountry,
+  localizeRuntime,
+  looksFrench,
   type RichMediaMeta,
 } from "../utils/liveCatalog";
 import { fallbackGradient, tvEpisodeCounts } from "../utils/stream";
@@ -52,17 +56,19 @@ export function DetailsPage({
     setSelectedSeason(1);
     setPosterFailed(false);
     setBackdropFailed(false);
-    setRichMeta(null);
     if (!item) {
+      setRichMeta(null);
       setMetaLoading(false);
       return;
     }
+    const fast = getCachedLocalizedMeta(item, lang);
+    setRichMeta(fast);
     let cancelled = false;
     setMetaLoading(true);
-    fetchRichMeta(item)
+    fetchRichMeta(item, lang)
       .then((res) => {
         if (!cancelled) {
-          setRichMeta(res);
+          if (res) setRichMeta(res);
           setMetaLoading(false);
         }
       })
@@ -72,7 +78,7 @@ export function DetailsPage({
     return () => {
       cancelled = true;
     };
-  }, [item]);
+  }, [item, lang]);
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
 
@@ -94,14 +100,46 @@ export function DetailsPage({
   const sharpBackdrop = heroArt?.url ?? item.backdropUrl ?? richMeta?.backdropUrl;
   const backdropSrc =
     !backdropFailed && sharpBackdrop ? sharpBackdrop : !posterFailed ? hdPoster : undefined;
-  const displaySynopsis = isPlaceholderSynopsis(item.synopsis)
-    ? richMeta?.description || item.synopsis
-    : item.synopsis;
+  const fastMeta = getCachedLocalizedMeta(item, lang);
+  const effectiveMeta = richMeta ?? fastMeta;
+  const displayTitle = (lang === "ar" && effectiveMeta?.title) || item.title;
+  const hasArabicText = (s?: string) => Boolean(s && /[\u0600-\u06FF]/.test(s));
+  const rawSyn = item.synopsis?.trim() || "";
+  const localizedDesc = effectiveMeta?.description;
+  const synopsisMatchesLang = (s?: string) => {
+    if (!s || isPlaceholderSynopsis(s)) return false;
+    if (lang === "ar") return hasArabicText(s);
+    if (lang === "fr") return looksFrench(s);
+    return !hasArabicText(s) && !looksFrench(s);
+  };
+  const displaySynopsis = synopsisMatchesLang(localizedDesc)
+    ? localizedDesc!
+    : synopsisMatchesLang(rawSyn)
+      ? rawSyn
+      : metaLoading
+        ? ""
+        : localizedDesc || (isPlaceholderSynopsis(rawSyn) ? "" : rawSyn);
   const displayCast =
     richMeta?.cast && richMeta.cast.length > 0 ? richMeta.cast : item.cast ?? [];
   const displayDirector = item.director || richMeta?.director || "";
   const displayRating =
     item.rating && item.rating !== "—" ? item.rating : richMeta?.rating || "—";
+  const displayRuntime = localizeRuntime(
+    richMeta?.runtime || item.runtime || "",
+    lang
+  );
+  const displayCountry = localizeCountry(
+    richMeta?.country || item.country || "",
+    lang
+  );
+  const showTagline =
+    Boolean(item.tagline) &&
+    !(
+      lang !== "fr" &&
+      looksFrench(item.tagline) &&
+      !item.tagline.includes("·")
+    ) &&
+    !(lang === "ar" && !hasArabicText(item.tagline) && !item.tagline.includes("·"));
 
   return (
     <div
@@ -208,13 +246,13 @@ export function DetailsPage({
               <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200">
                 {translateGenre(item.genre, lang)}
               </span>
-              {(item.runtime || richMeta?.runtime) &&
+              {displayRuntime &&
                 !(
                   isTv &&
-                  /saison|season/i.test(item.runtime || richMeta?.runtime || "")
+                  /saison|season|مواسم/i.test(displayRuntime)
                 ) && (
                 <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
-                  {item.runtime || richMeta?.runtime}
+                  {displayRuntime}
                 </span>
               )}
               {isTv && (
@@ -222,9 +260,9 @@ export function DetailsPage({
                   {counts.length} {counts.length > 1 ? t.details.seasons : t.details.seasonSingular}
                 </span>
               )}
-              {(item.country || richMeta?.country) && (
+              {displayCountry && (
                 <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-300">
-                  {item.country || richMeta?.country}
+                  {displayCountry}
                 </span>
               )}
             </div>
@@ -233,10 +271,10 @@ export function DetailsPage({
               dir="auto"
               className="font-display m-0 text-[clamp(1.85rem,4.5vw,3.1rem)] font-black leading-[1.06] tracking-[-0.03em] text-white"
             >
-              {item.title}
+              {displayTitle}
             </h1>
 
-            {item.tagline && (
+            {showTagline && (
               <p
                 dir="auto"
                 className="mt-2 text-[0.95rem] font-medium italic text-zinc-300/90"

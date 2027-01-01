@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Info, Play, Plus } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { translateGenre, UI_COPY, type AppLang } from "../utils/i18n";
+import { getCachedLocalizedMeta, localizeRuntime } from "../utils/liveCatalog";
 import { fallbackGradient } from "../utils/stream";
 import type { WatchProgressEntry } from "../utils/watchProgress";
 
@@ -50,6 +51,9 @@ export function HoverPreviewCard({
   if (!preview) return null;
   const { item, rect } = preview;
   const t = UI_COPY[lang];
+  const locMeta = getCachedLocalizedMeta(item, lang);
+  const displayTitle = (lang === "ar" && locMeta?.title) || item.title;
+  const displaySynopsis = locMeta?.description || item.synopsis;
   const progressPct = progressEntry
     ? Math.max(6, Math.min(100, Math.round(progressEntry.progress * 100)))
     : 0;
@@ -73,7 +77,7 @@ export function HoverPreviewCard({
       ? `${item.seasons || 1} ${
           (item.seasons || 1) > 1 ? t.details.seasons : t.details.seasonSingular
         }`
-      : item.runtime || "";
+      : localizeRuntime(item.runtime, lang);
 
   return (
     <div
@@ -120,7 +124,7 @@ export function HoverPreviewCard({
             dir="auto"
             className="font-display m-0 line-clamp-2 text-[1.08rem] font-extrabold leading-tight tracking-[-0.02em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
           >
-            {item.title}
+            {displayTitle}
           </h3>
           <span className="shrink-0 rounded-md bg-black/75 px-1.5 py-0.5 text-[0.7rem] font-bold text-amber-400 tabular-nums">
             ★ {item.rating}
@@ -195,12 +199,12 @@ export function HoverPreviewCard({
           )}
         </div>
 
-        {item.synopsis && (
+        {displaySynopsis && (
           <p
             dir="auto"
             className="m-0 line-clamp-2 text-[0.74rem] leading-[1.38] text-zinc-300"
           >
-            {item.synopsis}
+            {displaySynopsis}
           </p>
         )}
 

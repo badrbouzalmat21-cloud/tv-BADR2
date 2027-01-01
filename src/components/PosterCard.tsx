@@ -5,6 +5,7 @@ import { fallbackGradient } from "../utils/stream";
 interface PosterCardProps {
   item: CatalogItem;
   isSaved: boolean;
+  priority?: boolean;
   onPlay: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
   onDownload: (item: CatalogItem) => void;
@@ -13,6 +14,7 @@ interface PosterCardProps {
 export function PosterCard({
   item,
   isSaved,
+  priority = false,
   onPlay,
   onToggleSave,
   onDownload,
@@ -30,7 +32,8 @@ export function PosterCard({
           <img
             src={item.posterUrl}
             alt={`Affiche de ${item.title}`}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}

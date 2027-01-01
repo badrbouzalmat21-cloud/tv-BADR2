@@ -12,6 +12,7 @@ interface ContentRowProps {
   lang?: AppLang;
   progressMap?: WatchProgressMap;
   rankMap?: Map<string, number>;
+  priority?: boolean;
   onPlay: (item: CatalogItem, season?: number, episode?: number) => void;
   onInfo: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
@@ -31,6 +32,7 @@ export const ContentRow = memo(function ContentRow({
   lang = "fr",
   progressMap,
   rankMap,
+  priority = false,
   onPlay,
   onInfo,
   onToggleSave,
@@ -42,6 +44,12 @@ export const ContentRow = memo(function ContentRow({
   const t = UI_COPY[lang];
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startScroll: number;
+    moved: boolean;
+  }>({ active: false, startX: 0, startScroll: 0, moved: false });
   const [activePage, setActivePage] = useState(0);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
@@ -102,6 +110,39 @@ export const ContentRow = memo(function ContentRow({
     el.scrollTo({ left: target, behavior: "smooth" });
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScroll: el.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active || e.pointerType !== "mouse") return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    const dx = e.clientX - dragRef.current.startX;
+    if (Math.abs(dx) > 6) dragRef.current.moved = true;
+    el.scrollLeft = dragRef.current.startScroll - dx;
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current.active = false;
+  };
+
+  const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (dragRef.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragRef.current.moved = false;
+    }
+  };
+
   return (
     <section className="row-section group/row mx-auto w-[min(1440px,96%)] pt-6 sm:pt-7">
       {/* Row header with bold title left & pagination dashes right */}
@@ -156,9 +197,15 @@ export const ContentRow = memo(function ContentRow({
 
         <div
           ref={scrollerRef}
-          className="no-scrollbar row-scroller flex snap-x snap-proximity gap-2.5 overflow-x-auto pb-2 sm:gap-3"
+          dir="ltr"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          onClickCapture={handleClickCapture}
+          className="no-scrollbar row-scroller flex cursor-grab snap-x snap-proximity gap-2.5 overflow-x-auto pb-2 select-none active:cursor-grabbing sm:gap-3"
         >
-          {items.map((item) => {
+          {items.map((item, idx) => {
             const key = `${item.type}:${item.id}`;
             const rankNumber = rankMap?.get(key);
             const isTop10 =
@@ -177,6 +224,7 @@ export const ContentRow = memo(function ContentRow({
                 lang={lang}
                 progressEntry={progressMap?.[key]}
                 rankNumber={rankNumber}
+                priority={priority && idx < 6}
                 onPlay={onPlay}
                 onInfo={onInfo}
                 onToggleSave={onToggleSave}

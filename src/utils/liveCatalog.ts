@@ -48,6 +48,7 @@ interface CinemetaMeta {
 }
 
 export interface RichMediaMeta {
+  title?: string;
   description?: string;
   cast: string[];
   director?: string;
@@ -61,8 +62,194 @@ export interface RichMediaMeta {
 }
 
 const EXTRA_SAVED_KEY = "tv_badr_extra_saved_v1";
+const I18N_CACHE_KEY = "tv_badr_i18n_v2";
 const CINEMETA_BASE = "https://v3-cinemeta.strem.io";
-export const MAX_CATALOG_YEAR = 2025;
+const ARABCINEMETA_BASE = "https://arabcinemeta.osamayousry.com";
+const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
+export const MAX_CATALOG_YEAR = 2026;
+
+type I18nEntry = { ar?: string; en?: string; fr?: string; t?: string };
+let bundledI18n: Record<string, I18nEntry> | null = null;
+let bundledI18nPromise: Promise<Record<string, I18nEntry>> | null = null;
+
+export function loadCatalogI18n(): Promise<Record<string, I18nEntry>> {
+  if (bundledI18n) return Promise.resolve(bundledI18n);
+  if (bundledI18nPromise) return bundledI18nPromise;
+  bundledI18nPromise = fetch("/catalog-i18n.json", { cache: "default" })
+    .then(async (res) => {
+      if (!res.ok) return {};
+      const data = (await res.json()) as Record<string, I18nEntry>;
+      bundledI18n = data && typeof data === "object" ? data : {};
+      return bundledI18n;
+    })
+    .catch(() => {
+      bundledI18nPromise = null;
+      return {};
+    });
+  return bundledI18nPromise;
+}
+
+export function looksFrench(text?: string): boolean {
+  const s = String(text ?? "").trim();
+  if (!s || HAS_ARABIC_RE.test(s)) return false;
+  return (
+    /[àâçéèêëîïôùûüÿœæ]/i.test(s) ||
+    /\b(dans|pour|avec|mais|entre|contre|après|avant|lors|elle|elles|leur|leurs|chez|vers|sous|sans|d'un|d'une|l'|qu'|n'est|s'est|c'est|les|des|une)\b/i.test(
+      s
+    )
+  );
+}
+
+const COUNTRY_AR: Record<string, string> = {
+  "united states": "الولايات المتحدة",
+  usa: "الولايات المتحدة",
+  "united kingdom": "المملكة المتحدة",
+  uk: "المملكة المتحدة",
+  france: "فرنسا",
+  germany: "ألمانيا",
+  italy: "إيطاليا",
+  spain: "إسبانيا",
+  canada: "كندا",
+  australia: "أستراليا",
+  japan: "اليابان",
+  "south korea": "كوريا الجنوبية",
+  korea: "كوريا الجنوبية",
+  china: "الصين",
+  india: "الهند",
+  turkey: "تركيا",
+  egypt: "مصر",
+  morocco: "المغرب",
+  algeria: "الجزائر",
+  tunisia: "تونس",
+  "saudi arabia": "السعودية",
+  "united arab emirates": "الإمارات",
+  lebanon: "لبنان",
+  syria: "سوريا",
+  jordan: "الأردن",
+  iraq: "العراق",
+  kuwait: "الكويت",
+  qatar: "قطر",
+  palestine: "فلسطين",
+  russia: "روسيا",
+  brazil: "البرازيل",
+  mexico: "المكسيك",
+  sweden: "السويد",
+  norway: "النرويج",
+  denmark: "الدنمارك",
+  netherlands: "هولندا",
+  belgium: "بلجيكا",
+  switzerland: "سويسرا",
+  poland: "بولندا",
+  ireland: "إيرلندا",
+  "hong kong": "هونغ كونغ",
+  "new zealand": "نيوزيلندا",
+  "south africa": "جنوب أفريقيا",
+  argentina: "الأرجنتين",
+  iran: "إيران",
+  thailand: "تايلاند",
+  indonesia: "إندونيسيا",
+  hungary: "المجر",
+  "czech republic": "التشيك",
+  austria: "النمسا",
+  greece: "اليونان",
+  portugal: "البرتغال",
+  colombia: "كولومبيا",
+  chile: "تشيلي",
+  romania: "رومانيا",
+  finland: "فنلندا",
+  iceland: "آيسلندا",
+  taiwan: "تايوان",
+  philippines: "الفلبين",
+};
+
+const COUNTRY_FR: Record<string, string> = {
+  "united states": "États-Unis",
+  usa: "États-Unis",
+  "united kingdom": "Royaume-Uni",
+  uk: "Royaume-Uni",
+  france: "France",
+  germany: "Allemagne",
+  italy: "Italie",
+  spain: "Espagne",
+  canada: "Canada",
+  australia: "Australie",
+  japan: "Japon",
+  "south korea": "Corée du Sud",
+  china: "Chine",
+  india: "Inde",
+  turkey: "Turquie",
+  egypt: "Égypte",
+  morocco: "Maroc",
+  algeria: "Algérie",
+  tunisia: "Tunisie",
+  "saudi arabia": "Arabie saoudite",
+  "united arab emirates": "Émirats arabes unis",
+  lebanon: "Liban",
+  syria: "Syrie",
+  jordan: "Jordanie",
+  iraq: "Irak",
+  kuwait: "Koweït",
+  qatar: "Qatar",
+  palestine: "Palestine",
+  russia: "Russie",
+  brazil: "Brésil",
+  mexico: "Mexique",
+  sweden: "Suède",
+  norway: "Norvège",
+  denmark: "Danemark",
+  netherlands: "Pays-Bas",
+  belgium: "Belgique",
+  switzerland: "Suisse",
+  poland: "Pologne",
+  ireland: "Irlande",
+  "hong kong": "Hong Kong",
+  "new zealand": "Nouvelle-Zélande",
+  "south africa": "Afrique du Sud",
+  argentina: "Argentine",
+  thailand: "Thaïlande",
+  indonesia: "Indonésie",
+  hungary: "Hongrie",
+  "czech republic": "Tchéquie",
+  austria: "Autriche",
+  greece: "Grèce",
+  portugal: "Portugal",
+  colombia: "Colombie",
+  romania: "Roumanie",
+  finland: "Finlande",
+  iceland: "Islande",
+  taiwan: "Taïwan",
+  philippines: "Philippines",
+};
+
+export function localizeCountry(raw: string | undefined, lang: "fr" | "en" | "ar"): string {
+  const s = String(raw ?? "").trim();
+  if (!s || lang === "en") return s;
+  const dict = lang === "ar" ? COUNTRY_AR : COUNTRY_FR;
+  const sep = lang === "ar" ? "، " : ", ";
+  return s
+    .split(/[,،]/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => dict[p.toLowerCase()] ?? p)
+    .join(sep);
+}
+
+export function localizeRuntime(raw: string | undefined, lang: "fr" | "en" | "ar"): string {
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  if (lang === "ar") {
+    return s
+      .replace(/(\d+)\s*h\s*(\d+)\s*m?/i, "$1 س $2 د")
+      .replace(/(\d+)\s*min\b/i, "$1 د")
+      .replace(/(\d+)\s*h\b/i, "$1 س")
+      .replace(/(\d+)\s*saisons?/i, "$1 مواسم")
+      .replace(/(\d+)\s*seasons?/i, "$1 مواسم");
+  }
+  if (lang === "en") {
+    return s.replace(/(\d+)\s*saisons?/i, (_, n) => `${n} season${Number(n) > 1 ? "s" : ""}`);
+  }
+  return s.replace(/(\d+)\s*seasons?/i, (_, n) => `${n} saison${Number(n) > 1 ? "s" : ""}`);
+}
 
 const PALETTES: [string, string, string][] = [
   ["#1e293b", "#0f172a", "#05070c"],
@@ -381,6 +568,149 @@ export function persistSavedExtraItems(map: Record<string, CatalogItem>): void {
 }
 
 const richMetaCache = new Map<string, RichMediaMeta>();
+const transInFlight = new Map<string, Promise<string | undefined>>();
+let transMem: Record<string, string> | null = null;
+
+function readTransCache(): Record<string, string> {
+  if (transMem) return transMem;
+  try {
+    const raw = window.localStorage.getItem(I18N_CACHE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    transMem = parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    transMem = {};
+  }
+  return transMem;
+}
+
+function saveTransEntry(cacheKey: string, text: string): void {
+  const map = readTransCache();
+  map[cacheKey] = text;
+  const keys = Object.keys(map);
+  if (keys.length > 400) {
+    for (const k of keys.slice(0, keys.length - 400)) delete map[k];
+  }
+  try {
+    window.localStorage.setItem(I18N_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getCachedLocalizedMeta(
+  item: CatalogItem,
+  lang: "fr" | "en" | "ar"
+): RichMediaMeta | null {
+  const baseKey = `${item.type}:${item.id}`;
+  const full = richMetaCache.get(`${lang}:${baseKey}`);
+  if (full) return full;
+  const bundled = bundledI18n?.[baseKey];
+  const cachedDesc = readTransCache()[`${lang}:${baseKey}`];
+  const desc = cachedDesc || (lang === "ar" ? bundled?.ar : lang === "fr" ? bundled?.fr : bundled?.en);
+  const title = lang === "ar" ? (HAS_ARABIC_RE.test(item.title) ? item.title : bundled?.t) : undefined;
+  if (desc || title) {
+    return { title, description: desc, cast: [] };
+  }
+  return null;
+}
+
+export function getCachedArabicMeta(item: CatalogItem): RichMediaMeta | null {
+  return getCachedLocalizedMeta(item, "ar");
+}
+
+function cleanWikiSummary(s: string): string {
+  const clean = s.replace(/\s+/g, " ").trim();
+  if (clean.length <= 380) return clean;
+  const cut = clean.slice(0, 380);
+  const dot = Math.max(cut.lastIndexOf("."), cut.lastIndexOf("،"));
+  return (dot > 120 ? cut.slice(0, dot + 1) : cut).trim();
+}
+
+async function fetchWikiLocalized(
+  title: string,
+  targetLang: "ar" | "fr"
+): Promise<{ title?: string; extract?: string } | null> {
+  try {
+    const ll = (await fetchJson(
+      `https://en.wikipedia.org/w/api.php?action=query&origin=*&titles=${encodeURIComponent(
+        title
+      )}&redirects=1&prop=langlinks&lllang=${targetLang}&format=json`,
+      4500
+    )) as { query?: { pages?: Record<string, { langlinks?: { "*": string }[] }> } } | null;
+    const pages = Object.values(ll?.query?.pages ?? {});
+    const tTitle = pages[0]?.langlinks?.[0]?.["*"];
+    if (!tTitle) return null;
+    const sum = (await fetchJson(
+      `https://${targetLang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(tTitle)}`,
+      4500
+    )) as { extract?: string; type?: string } | null;
+    if (!sum?.extract || sum.type === "disambiguation") return null;
+    if (targetLang === "ar" && !HAS_ARABIC_RE.test(sum.extract)) return null;
+    const cleanedTitle = tTitle
+      .replace(/\s*\([^)]*(فلم|فيلم|مسلسل|أنمي|رواية|شخصية|سلسلة|film|TV series|series)[^)]*\)\s*/gi, "")
+      .trim();
+    return {
+      title: targetLang === "ar" && HAS_ARABIC_RE.test(cleanedTitle) ? cleanedTitle : undefined,
+      extract: cleanWikiSummary(sum.extract),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function translateText(
+  cacheKey: string,
+  text: string,
+  targetLang: "ar" | "fr" | "en",
+  sourceLangHint?: "ar" | "fr" | "en"
+): Promise<string | undefined> {
+  const clean = text.replace(/\s+/g, " ").trim().slice(0, 440);
+  if (!clean) return undefined;
+  if (targetLang === "ar" && HAS_ARABIC_RE.test(clean)) return clean;
+  if (targetLang === "fr" && looksFrench(clean)) return clean;
+
+  const fullKey = `${targetLang}:${cacheKey}`;
+  const cached = readTransCache()[fullKey];
+  if (cached) {
+    if (targetLang !== "ar" || HAS_ARABIC_RE.test(cached)) return cached;
+  }
+  const existing = transInFlight.get(fullKey);
+  if (existing) return existing;
+
+  const srcLang =
+    sourceLangHint ??
+    (HAS_ARABIC_RE.test(clean) ? "ar" : looksFrench(clean) ? "fr" : "en");
+  if (srcLang === targetLang) return clean;
+
+  const job = (async () => {
+    try {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+        clean
+      )}&langpair=${encodeURIComponent(`${srcLang}|${targetLang}`)}`;
+      const res = (await fetchJson(url, 5500)) as {
+        responseStatus?: number;
+        responseData?: { translatedText?: string };
+      } | null;
+      const out = String(res?.responseData?.translatedText ?? "").trim();
+      if (
+        out &&
+        !/MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(out) &&
+        (targetLang !== "ar" || HAS_ARABIC_RE.test(out))
+      ) {
+        saveTransEntry(fullKey, out);
+        return out;
+      }
+    } catch {
+      // ignore translation failure
+    } finally {
+      transInFlight.delete(fullKey);
+    }
+    return undefined;
+  })();
+
+  transInFlight.set(fullKey, job);
+  return job;
+}
 
 export function isPlaceholderSynopsis(text?: string): boolean {
   const s = (text ?? "").trim();
@@ -390,66 +720,186 @@ export function isPlaceholderSynopsis(text?: string): boolean {
   return false;
 }
 
-export async function fetchRichMeta(item: CatalogItem): Promise<RichMediaMeta | null> {
-  const key = `${item.type}:${item.id}`;
+export async function fetchRichMeta(
+  item: CatalogItem,
+  lang: "fr" | "en" | "ar" = "fr"
+): Promise<RichMediaMeta | null> {
+  const baseKey = `${item.type}:${item.id}`;
+  const key = `${lang}:${baseKey}`;
   const cached = richMetaCache.get(key);
   if (cached) return cached;
+
+  const bundledMap = await loadCatalogI18n();
+  const bundled = bundledMap[baseKey];
 
   let imdbId = item.imdbId ?? "";
   if (!imdbId) {
     try {
       const pack = await loadDlData();
-      imdbId = pack.imdb[key] ?? "";
+      imdbId = pack.imdb[baseKey] ?? "";
     } catch {
       imdbId = "";
     }
   }
   if (!imdbId) {
-    // Fallback: quick search by title & type
     const enc = encodeURIComponent(item.title);
     const kindPath = item.type === "tv" ? "series" : "movie";
     const sRes = (await fetchJson(
       `${CINEMETA_BASE}/catalog/${kindPath}/top/search=${enc}.json`,
-      6000
+      5000
     )) as { metas?: CinemetaMeta[] } | null;
     const hit = sRes?.metas?.find((m) => /^tt\d+$/.test(String(m?.id || m?.imdb_id || "")));
     if (hit) imdbId = String(hit.id || hit.imdb_id);
   }
-  if (!/^tt\d+$/.test(imdbId)) return null;
 
   const kindPath = item.type === "tv" ? "series" : "movie";
-  const raw = (await fetchJson(`${CINEMETA_BASE}/meta/${kindPath}/${imdbId}.json`, 8000)) as {
-    meta?: CinemetaMeta;
-  } | null;
-  const meta = raw?.meta;
-  if (!meta) return null;
+  const hasValidImdb = /^tt\d+$/.test(imdbId);
+  const [rawCine, rawArab] = await Promise.all([
+    hasValidImdb
+      ? (fetchJson(`${CINEMETA_BASE}/meta/${kindPath}/${imdbId}.json`, 6500) as Promise<{
+          meta?: CinemetaMeta;
+        } | null>)
+      : Promise.resolve(null),
+    lang === "ar" && hasValidImdb
+      ? (fetchJson(`${ARABCINEMETA_BASE}/meta/${kindPath}/${imdbId}.json`, 5000) as Promise<{
+          meta?: CinemetaMeta;
+        } | null>)
+      : Promise.resolve(null),
+  ]);
+  const meta = rawCine?.meta ?? rawArab?.meta ?? null;
+  const arabMeta = rawArab?.meta ?? null;
 
-  const rawDesc = String(meta.description ?? "").replace(/\s+/g, " ").trim();
-  const description =
-    rawDesc && rawDesc.toLowerCase() !== "plot unknown." ? rawDesc : undefined;
-  const cast = Array.isArray(meta.cast)
-    ? meta.cast.map((c) => String(c || "").trim()).filter(Boolean).slice(0, 12)
-    : [];
+  const cineDescRaw = String(meta?.description ?? "").replace(/\s+/g, " ").trim();
+  const arabDescRaw = String(arabMeta?.description ?? "").replace(/\s+/g, " ").trim();
+  const cleanCineDesc =
+    cineDescRaw && cineDescRaw.toLowerCase() !== "plot unknown." ? cineDescRaw : undefined;
+  const cleanArabDesc =
+    arabDescRaw && arabDescRaw.toLowerCase() !== "plot unknown." ? arabDescRaw : undefined;
+  const cleanItemSyn =
+    !isPlaceholderSynopsis(item.synopsis) ? item.synopsis.trim() : undefined;
+
+  let description: string | undefined;
+  let title: string | undefined;
+
+  if (lang === "ar") {
+    title = HAS_ARABIC_RE.test(item.title)
+      ? item.title
+      : bundled?.t ||
+        (arabMeta?.name && HAS_ARABIC_RE.test(arabMeta.name)
+          ? arabMeta.name.normalize("NFKC").trim()
+          : undefined);
+
+    if (bundled?.ar && HAS_ARABIC_RE.test(bundled.ar)) {
+      description = bundled.ar;
+    } else if (cleanArabDesc && HAS_ARABIC_RE.test(cleanArabDesc)) {
+      description = cleanArabDesc;
+    } else if (cleanItemSyn && HAS_ARABIC_RE.test(cleanItemSyn)) {
+      description = cleanItemSyn;
+    } else {
+      const localCached = readTransCache()[`ar:${baseKey}`];
+      if (localCached && HAS_ARABIC_RE.test(localCached)) {
+        description = localCached;
+      } else {
+        const srcText = cleanCineDesc || bundled?.en || cleanItemSyn || "";
+        if (srcText) {
+          description = await translateText(baseKey, srcText, "ar");
+        }
+        if (!description) {
+          const wiki = await fetchWikiLocalized(item.title, "ar");
+          if (wiki?.extract) {
+            description = wiki.extract;
+            saveTransEntry(`ar:${baseKey}`, wiki.extract);
+          }
+          if (!title && wiki?.title) title = wiki.title;
+        }
+      }
+    }
+  } else if (lang === "en") {
+    if (bundled?.en && !looksFrench(bundled.en) && !HAS_ARABIC_RE.test(bundled.en)) {
+      description = bundled.en;
+    } else if (cleanCineDesc && !HAS_ARABIC_RE.test(cleanCineDesc)) {
+      description = cleanCineDesc;
+    } else if (cleanItemSyn && !looksFrench(cleanItemSyn) && !HAS_ARABIC_RE.test(cleanItemSyn)) {
+      description = cleanItemSyn;
+    } else if (cleanItemSyn) {
+      description = await translateText(baseKey, cleanItemSyn, "en");
+    }
+  } else {
+    // French
+    if (bundled?.fr && looksFrench(bundled.fr)) {
+      description = bundled.fr;
+    } else if (cleanItemSyn && looksFrench(cleanItemSyn)) {
+      description = cleanItemSyn;
+    } else {
+      const localCached = readTransCache()[`fr:${baseKey}`];
+      if (localCached) {
+        description = localCached;
+      } else {
+        const srcText = cleanCineDesc || bundled?.en || cleanItemSyn || "";
+        if (srcText && !looksFrench(srcText)) {
+          description = await translateText(baseKey, srcText, "fr");
+          if (!description) {
+            const wiki = await fetchWikiLocalized(item.title, "fr");
+            if (wiki?.extract) {
+              description = wiki.extract;
+              saveTransEntry(`fr:${baseKey}`, wiki.extract);
+            }
+          }
+        } else {
+          description = srcText || undefined;
+        }
+      }
+    }
+  }
+
+  const castSource =
+    Array.isArray(meta?.cast) && meta.cast.length > 0
+      ? meta.cast
+      : Array.isArray(arabMeta?.cast)
+        ? arabMeta.cast
+        : [];
+  const cast = castSource.map((c) => String(c || "").trim()).filter(Boolean).slice(0, 12);
   const director =
-    Array.isArray(meta.director) && meta.director.length
+    Array.isArray(meta?.director) && meta.director.length
       ? meta.director.slice(0, 3).join(", ")
-      : undefined;
+      : Array.isArray(arabMeta?.director) && arabMeta.director.length
+        ? arabMeta.director.slice(0, 3).join(", ")
+        : undefined;
   const writers =
-    Array.isArray(meta.writer) && meta.writer.length
+    Array.isArray(meta?.writer) && meta.writer.length
       ? meta.writer.slice(0, 3)
       : undefined;
-  const rNum = parseFloat(String(meta.imdbRating ?? ""));
+  const rawAwards = meta?.awards ? String(meta.awards).trim() : undefined;
+  const awards =
+    rawAwards && lang !== "en"
+      ? (await translateText(`aw:${baseKey}`, rawAwards, lang, "en")) ?? rawAwards
+      : rawAwards;
+  const rawCountry = meta?.country
+    ? String(meta.country).trim()
+    : arabMeta?.country
+      ? String(arabMeta.country).trim()
+      : item.country;
+  const rawRuntime = meta?.runtime
+    ? String(meta.runtime).trim()
+    : arabMeta?.runtime
+      ? String(arabMeta.runtime).trim()
+      : item.runtime;
+  const rNum = parseFloat(String(meta?.imdbRating ?? arabMeta?.imdbRating ?? ""));
+
   const result: RichMediaMeta = {
-    description,
+    title,
+    description: description || cleanItemSyn || cleanCineDesc,
     cast,
     director,
     writers,
-    country: meta.country ? String(meta.country).trim() : undefined,
-    awards: meta.awards ? String(meta.awards).trim() : undefined,
-    runtime: meta.runtime ? String(meta.runtime).trim() : undefined,
-    imdbId,
+    country: localizeCountry(rawCountry, lang) || undefined,
+    awards,
+    runtime: localizeRuntime(rawRuntime, lang) || undefined,
+    imdbId: hasValidImdb ? imdbId : undefined,
     rating: Number.isFinite(rNum) && rNum > 0 ? rNum.toFixed(1) : undefined,
-    backdropUrl: `https://images.metahub.space/background/large/${imdbId}/img`,
+    backdropUrl: hasValidImdb
+      ? `https://images.metahub.space/background/large/${imdbId}/img`
+      : undefined,
   };
   richMetaCache.set(key, result);
   return result;

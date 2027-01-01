@@ -66,7 +66,11 @@ import {
   type UserProfilePrefs,
   type WatchProgressMap,
 } from "./utils/watchProgress";
-import { loadExtraCatalog, MAX_CATALOG_YEAR } from "./utils/liveCatalog";
+import {
+  loadCatalogI18n,
+  loadExtraCatalog,
+  MAX_CATALOG_YEAR,
+} from "./utils/liveCatalog";
 import {
   detectInitialLang,
   getLocaleCode,
@@ -83,6 +87,47 @@ const GRID_PAGE_SIZE = 40;
 const ROW_MAX_ITEMS = 18;
 const SHARE_URL = "https://tv-badr2.vercel.app/";
 const SHOW_DOWNLOADS = false;
+const HERO_SEEN_KEY = "tv_badr_hero_seen_v1";
+const HERO_SLIDE_COUNT = 8;
+
+function pickRotatingHeroKeys(pool: string[], count: number): string[] {
+  if (pool.length <= count) return pool;
+  let seen: string[] = [];
+  try {
+    const raw = window.localStorage.getItem(HERO_SEEN_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    if (Array.isArray(parsed)) {
+      seen = parsed.filter((x): x is string => typeof x === "string");
+    }
+  } catch {
+    seen = [];
+  }
+  const seenSet = new Set(seen);
+  let unseen = pool.filter((k) => !seenSet.has(k));
+  if (unseen.length < count) {
+    // Pool exhausted — keep the very last batch out so refresh never repeats immediately
+    const lastBatch = new Set(seen.slice(-count));
+    unseen = pool.filter((k) => !lastBatch.has(k));
+    seen = [];
+    if (unseen.length < count) unseen = [...pool];
+  }
+  // Fisher-Yates shuffle on unseen pool
+  const shuffled = [...unseen];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = shuffled[i];
+    shuffled[i] = shuffled[j];
+    shuffled[j] = tmp;
+  }
+  const picked = shuffled.slice(0, count);
+  const nextSeen = [...seen, ...picked].slice(-Math.max(pool.length - 2, count * 2));
+  try {
+    window.localStorage.setItem(HERO_SEEN_KEY, JSON.stringify(nextSeen));
+  } catch {
+    // ignore storage errors
+  }
+  return picked;
+}
 
 function getPageNumbers(current: number, total: number): (number | "...")[] {
   if (total <= 7) {
@@ -109,19 +154,25 @@ const NAV_ITEMS: { key: NavKey }[] = [
 const ROW_GENRE_ORDER = ["Action", "Sci-Fi", "Thriller", "Crime", "Drame", "Animation"];
 
 function rankCatalogScore(item: CatalogItem, isTop10: boolean, isHero: boolean): number {
-  const rating = parseFloat(item.rating) || 0;
-  // Prioritize proven, top-rated movies & series through 2025 (better availability & subtitle sync)
+  const rawRating = parseFloat(item.rating) || 0;
+  // Cap uncurated brand-new 2026 ratings to reduce single-vote outlier distortion
+  const rating = item.year >= 2026 && !isTop10 && !isHero ? Math.min(rawRating, 8.6) : rawRating;
+  // Prioritize proven, top-rated 2026 trending movies & series alongside classics
   const clampedYear = Math.min(item.year, MAX_CATALOG_YEAR);
   const yearBonus =
-    clampedYear >= 2020 && clampedYear <= 2025
-      ? 2.2
-      : clampedYear >= 2015
-        ? 2.0
-        : clampedYear >= 2005
-          ? 1.7
-          : clampedYear >= 1990
-            ? 1.4
-            : 0.8;
+    clampedYear >= 2026
+      ? 3.8
+      : clampedYear === 2025
+        ? 2.6
+        : clampedYear >= 2020
+          ? 2.2
+          : clampedYear >= 2015
+            ? 2.0
+            : clampedYear >= 2005
+              ? 1.7
+              : clampedYear >= 1990
+                ? 1.4
+                : 0.8;
   return rating * 2.0 + yearBonus + (isTop10 ? 2.5 : 0) + (isHero ? 3.0 : 0);
 }
 
@@ -223,9 +274,10 @@ export default function App() {
     return installPopupGuard();
   }, []);
 
-  // Load curated top famous released catalog (4,767 extra titles => 5,000 total)
+  // Load curated catalog + pre-translated FR/EN/AR synopses
   useEffect(() => {
     let cancelled = false;
+    loadCatalogI18n();
     loadExtraCatalog().then((items) => {
       if (!cancelled && items.length > 0) {
         setExtraCatalog(items);
@@ -271,11 +323,29 @@ export default function App() {
     return map;
   }, []);
 
-  const heroSlides = useMemo(
-    () =>
-      HERO_KEYS.map((k) => byKey.get(k)).filter((v): v is CatalogItem => Boolean(v)),
-    [byKey]
-  );
+  const heroPickedRef = useRef<string[] | null>(null);
+  const heroSlides = useMemo(() => {
+    if (!heroPickedRef.current) {
+      const candidateSet = new Set<string>([...HERO_KEYS, ...TOP_KEYS]);
+      const rated = CATALOG.filter(
+        (it) =>
+          it.year <= MAX_CATALOG_YEAR &&
+          (parseFloat(it.rating) || 0) >= 7.8 &&
+          Boolean(it.backdropUrl || (it.imdbId && /^tt\d+$/.test(it.imdbId)) || it.posterUrl)
+      )
+        .sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0))
+        .slice(0, 64);
+      for (const it of rated) candidateSet.add(`${it.type}:${it.id}`);
+      const pool = Array.from(candidateSet).filter((k) => byKey.has(k));
+      heroPickedRef.current = pickRotatingHeroKeys(pool, HERO_SLIDE_COUNT);
+    }
+    const picked = heroPickedRef.current
+      .map((k) => byKey.get(k))
+      .filter((v): v is CatalogItem => Boolean(v));
+    return picked.length > 0
+      ? picked
+      : HERO_KEYS.map((k) => byKey.get(k)).filter((v): v is CatalogItem => Boolean(v));
+  }, [byKey]);
 
   const top10Items = useMemo(
     () =>
@@ -318,11 +388,62 @@ export default function App() {
     });
   }, [scopedItems, top10Set, heroSet]);
 
-  // Top-rated flagship trending mix through 2025 (instant O(k) slice)
-  const trendingItems = useMemo(
-    () => rankedScopedItems.slice(0, ROW_MAX_ITEMS),
-    [rankedScopedItems]
-  );
+  // Top-rated trending mix prioritizing 2025-2026 hits (instant O(k) slice)
+  const trendingItems = useMemo(() => {
+    const recent2026 = rankedScopedItems.filter(
+      (it) => it.year >= 2025 && (parseFloat(it.rating) || 0) >= 6.8
+    );
+    if (activeNav === "all") {
+      const movies = recent2026.filter((it) => it.type === "movie");
+      const series = recent2026.filter((it) => it.type === "tv");
+      const blended: CatalogItem[] = [];
+      const maxLen = Math.max(movies.length, series.length);
+      for (let i = 0; i < maxLen && blended.length < ROW_MAX_ITEMS; i++) {
+        if (i < movies.length) blended.push(movies[i]);
+        if (blended.length < ROW_MAX_ITEMS && i < series.length) blended.push(series[i]);
+      }
+      if (blended.length >= 10) return blended;
+    } else if (recent2026.length >= 8) {
+      return recent2026.slice(0, ROW_MAX_ITEMS);
+    }
+    return rankedScopedItems.slice(0, ROW_MAX_ITEMS);
+  }, [rankedScopedItems, activeNav]);
+
+  // Real 2026 releases (balanced movies & series + Arabic 2026 hits, all with full IDs for AR subs)
+  const releases2026Items = useMemo(() => {
+    const score2026 = (it: CatalogItem) => {
+      const r = parseFloat(it.rating) || 0;
+      const isAr = /[\u0600-\u06FF]/.test(it.title) ? 1.2 : 0;
+      const hasDesc = it.synopsis && it.synopsis.length > 25 ? 0.6 : 0;
+      return r + isAr + hasDesc;
+    };
+    const pool = scopedItems
+      .filter((it) => it.year === 2026 && it.synopsis && it.synopsis.length > 10)
+      .sort((a, b) => score2026(b) - score2026(a));
+    if (activeNav === "all") {
+      const movs = pool.filter((it) => it.type === "movie");
+      const tvs = pool.filter((it) => it.type === "tv");
+      const mixed: CatalogItem[] = [];
+      const maxLen = Math.max(movs.length, tvs.length);
+      for (let i = 0; i < maxLen && mixed.length < ROW_MAX_ITEMS; i++) {
+        if (i < movs.length) mixed.push(movs[i]);
+        if (mixed.length < ROW_MAX_ITEMS && i < tvs.length) mixed.push(tvs[i]);
+      }
+      return mixed;
+    }
+    return pool.slice(0, ROW_MAX_ITEMS);
+  }, [scopedItems, activeNav]);
+
+  // Arabic & MENA spotlight (pure Arabic titles first, newest 2026 series/movies on top)
+  const arabicRowItems = useMemo(() => {
+    return scopedItems
+      .filter((it) => matchesPlatform(it, "shahid") && /[\u0600-\u06FF]/.test(it.title))
+      .sort((a, b) => {
+        if (b.year !== a.year) return b.year - a.year;
+        return (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0);
+      })
+      .slice(0, ROW_MAX_ITEMS);
+  }, [scopedItems]);
 
   // Strictly newest releases first, breaking ties by IMDb rating
   const newestItems = useMemo(() => {
@@ -839,13 +960,13 @@ export default function App() {
       </header>
 
       <main className="pb-16 md:pb-14">
-        {/* Always-accessible floating mobile/tablet platform slider above covers */}
+        {/* Mobile/tablet platform slider — scrolls away cleanly instead of blocking covers while scrolling */}
         {!isProfileView && (
           <div
-            className={`sticky top-14 z-20 md:top-16 lg:hidden ${
+            className={`relative z-20 lg:hidden ${
               showHero
                 ? "-mb-[88px] pt-1.5 sm:-mb-[94px]"
-                : "bg-gradient-to-b from-[#0b0b0e]/95 via-[#0b0b0e]/70 to-transparent pb-1 pt-1.5"
+                : "bg-[#0b0b0e] pb-1 pt-1.5"
             }`}
           >
             <PlatformMobileBar
@@ -982,6 +1103,7 @@ export default function App() {
                 top10Keys={top10Set}
                 lang={lang}
                 progressMap={watchProgress}
+                priority
                 onPlay={handlePlay}
                 onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
@@ -992,19 +1114,39 @@ export default function App() {
               />
             )}
 
-            {activeNav === "all" && savedItems.length > 0 && (
+            {releases2026Items.length > 0 && (
               <ContentRow
-                title={t.rows.myList}
-                items={savedItems}
+                title={t.rows.releases2026}
+                items={releases2026Items}
                 watchlist={watchlist}
                 top10Keys={top10Set}
                 lang={lang}
                 progressMap={watchProgress}
+                rankMap={top10RankMap}
+                priority={continueWatchingItems.length === 0}
                 onPlay={handlePlay}
                 onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
-                onSeeAll={() => navigate("saved")}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
+              />
+            )}
+
+            {activeNav === "all" && (
+              <ContentRow
+                title={t.rows.top10}
+                items={top10Items}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                lang={lang}
+                progressMap={watchProgress}
+                rankMap={top10RankMap}
+                priority={releases2026Items.length === 0}
+                onPlay={handlePlay}
+                onInfo={handleOpenInfo}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
                 onHoverEnter={handleCardHoverEnter}
                 onHoverLeave={handleCardHoverLeave}
               />
@@ -1032,32 +1174,70 @@ export default function App() {
               onHoverLeave={handleCardHoverLeave}
             />
 
-            <ContentRow
-              title={
-                activeNav === "movie"
-                  ? t.rows.newestMovie
-                  : activeNav === "tv"
-                    ? t.rows.newestTv
-                    : t.rows.newestAll
-              }
-              items={newestItems}
-              watchlist={watchlist}
-              top10Keys={top10Set}
-              lang={lang}
-              progressMap={watchProgress}
-              rankMap={top10RankMap}
-              onPlay={handlePlay}
-              onInfo={handleOpenInfo}
-              onToggleSave={handleToggleSave}
-              onDownload={(it) => handleOpenDownload(it)}
-              onHoverEnter={handleCardHoverEnter}
-              onHoverLeave={handleCardHoverLeave}
-            />
-
-            {activeNav === "all" && (
+            {arabicRowItems.length > 0 && (
               <ContentRow
-                title={t.rows.top10}
-                items={top10Items}
+                title={t.rows.arabicRow}
+                items={arabicRowItems}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                lang={lang}
+                progressMap={watchProgress}
+                onPlay={handlePlay}
+                onInfo={handleOpenInfo}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
+                onSeeAll={() => setActivePlatform("shahid")}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
+              />
+            )}
+
+            {activeNav === "all" && savedItems.length > 0 && (
+              <ContentRow
+                title={t.rows.myList}
+                items={savedItems}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                lang={lang}
+                progressMap={watchProgress}
+                onPlay={handlePlay}
+                onInfo={handleOpenInfo}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
+                onSeeAll={() => navigate("saved")}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
+              />
+            )}
+
+            {activeNav === "all" && seriesRowItems.length > 0 && (
+              <ContentRow
+                title={t.rows.seriesRow}
+                items={seriesRowItems}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                lang={lang}
+                progressMap={watchProgress}
+                onPlay={handlePlay}
+                onInfo={handleOpenInfo}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
+                onSeeAll={() => navigate("tv")}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
+              />
+            )}
+
+            {releases2026Items.length === 0 && (
+              <ContentRow
+                title={
+                  activeNav === "movie"
+                    ? t.rows.newestMovie
+                    : activeNav === "tv"
+                      ? t.rows.newestTv
+                      : t.rows.newestAll
+                }
+                items={newestItems}
                 watchlist={watchlist}
                 top10Keys={top10Set}
                 lang={lang}
@@ -1091,24 +1271,6 @@ export default function App() {
                 onHoverLeave={handleCardHoverLeave}
               />
             ))}
-
-            {activeNav === "all" && seriesRowItems.length > 0 && (
-              <ContentRow
-                title={t.rows.seriesRow}
-                items={seriesRowItems}
-                watchlist={watchlist}
-                top10Keys={top10Set}
-                lang={lang}
-                progressMap={watchProgress}
-                onPlay={handlePlay}
-                onInfo={handleOpenInfo}
-                onToggleSave={handleToggleSave}
-                onDownload={(it) => handleOpenDownload(it)}
-                onSeeAll={() => navigate("tv")}
-                onHoverEnter={handleCardHoverEnter}
-                onHoverLeave={handleCardHoverLeave}
-              />
-            )}
           </div>
         ) : (
           /* Filtered widescreen 16:9 grid (Search, Genre filter, or Ma liste) */

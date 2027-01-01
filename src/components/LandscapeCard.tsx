@@ -13,6 +13,7 @@ interface LandscapeCardProps {
   lang?: AppLang;
   progressEntry?: WatchProgressEntry;
   rankNumber?: number;
+  priority?: boolean;
   className?: string;
   onPlay: (item: CatalogItem, season?: number, episode?: number) => void;
   onInfo: (item: CatalogItem) => void;
@@ -30,6 +31,7 @@ export const LandscapeCard = memo(function LandscapeCard({
   lang = "fr",
   progressEntry,
   rankNumber,
+  priority = false,
   className = "",
   onPlay,
   onInfo,
@@ -89,7 +91,8 @@ export const LandscapeCard = memo(function LandscapeCard({
         <img
           src={item.posterUrl}
           alt={item.title}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}

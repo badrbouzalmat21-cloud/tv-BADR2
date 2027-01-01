@@ -748,6 +748,7 @@ export function PlatformMobileBar({
       {/* Smooth horizontal slider (no nested backdrop-blur for 60fps mobile/TV scroll) */}
       <div
         ref={scrollerRef}
+        dir="ltr"
         role="tablist"
         aria-label={t.allPlatforms}
         onScroll={handleScroll}
