@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createIntroScene, type IntroSceneHandle } from "./introScene";
 
 interface IntroSplashProps {
   onDone: () => void;
 }
 
+const INTRO_IMG_SRC = "/assets/intro-tb.webp";
 const INTRO_AUDIO_SRC = "/assets/intro.mp3";
-// Full intro.mp3 is ~4.10s; exit shortly after the final lockup holds with the sound tail
-const FINAL_TO_EXIT_MS = 2700;
-const FINAL_TO_DONE_MS = 3400;
+
+// Fast, snappy intro timings so users enter the app immediately
+const AUTO_REVEAL_MS = 950;
+const REVEAL_TO_FINAL_MS = 480;
+const FINAL_TO_EXIT_MS = 1050;
+const FINAL_TO_DONE_MS = 1480;
+// Slight extra hold when user tapped/pressed a key so intro.mp3 tail finishes smoothly
+const SOUND_FINAL_TO_EXIT_MS = 1850;
+const SOUND_FINAL_TO_DONE_MS = 2350;
 
 type WebkitWindow = Window & {
   webkitAudioContext?: typeof AudioContext;
 };
 
 export function IntroSplash({ onDone }: IntroSplashProps) {
-  const [phase, setPhase] = useState<"idle" | "reveal" | "final" | "exit">("idle");
-  const [webglOk, setWebglOk] = useState(true);
+  const [phase, setPhase] = useState<"zoom" | "reveal" | "final" | "exit">("zoom");
 
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const sceneRef = useRef<IntroSceneHandle | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const bufferPromiseRef = useRef<Promise<ArrayBuffer | null> | null>(null);
@@ -102,31 +105,37 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
     }
   }, [playViaWebAudio]);
 
-  const triggerReveal = useCallback(() => {
-    if (startedRef.current || exitedRef.current) return;
-    startedRef.current = true;
-
-    // Fire Netflix-style intro audio synchronously inside the user gesture (desktop & mobile)
-    playIntroAudioSync();
-    setPhase("reveal");
-
-    if (sceneRef.current) {
-      sceneRef.current.pulseTap();
-      sceneRef.current.triggerReveal();
-    } else {
-      // Fallback if WebGL unavailable: jump right to crisp TV-BADR final frame
-      setPhase("final");
+  const launchReveal = useCallback(
+    (withSound: boolean) => {
+      if (startedRef.current || exitedRef.current) return;
+      startedRef.current = true;
       clearTimers();
-      timersRef.current.push(
-        window.setTimeout(() => setPhase("exit"), FINAL_TO_EXIT_MS),
-        window.setTimeout(finishNow, FINAL_TO_DONE_MS)
-      );
-    }
-  }, [clearTimers, finishNow, playIntroAudioSync]);
 
-  // Mount Three.js cinematic 3D stage once
+      if (withSound) {
+        playIntroAudioSync();
+      }
+
+      setPhase("reveal");
+      const exitDelay = withSound ? SOUND_FINAL_TO_EXIT_MS : FINAL_TO_EXIT_MS;
+      const doneDelay = withSound ? SOUND_FINAL_TO_DONE_MS : FINAL_TO_DONE_MS;
+
+      timersRef.current.push(
+        window.setTimeout(() => {
+          if (exitedRef.current) return;
+          setPhase("final");
+        }, REVEAL_TO_FINAL_MS),
+        window.setTimeout(() => {
+          if (exitedRef.current) return;
+          setPhase("exit");
+        }, REVEAL_TO_FINAL_MS + exitDelay),
+        window.setTimeout(finishNow, REVEAL_TO_FINAL_MS + doneDelay)
+      );
+    },
+    [clearTimers, finishNow, playIntroAudioSync]
+  );
+
+  // Auto-advance rapidly on mount (respects prefers-reduced-motion)
   useEffect(() => {
-    // Preload audio bytes for instant Web Audio fallback on iOS/Android
     if (typeof window !== "undefined" && !bufferPromiseRef.current) {
       bufferPromiseRef.current = fetch(INTRO_AUDIO_SRC)
         .then((r) => (r.ok ? r.arrayBuffer() : null))
@@ -138,65 +147,39 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
     if (prefersReduced) {
-      setWebglOk(false);
       setPhase("final");
       timersRef.current.push(
-        window.setTimeout(() => setPhase("exit"), 450),
-        window.setTimeout(finishNow, 750)
+        window.setTimeout(() => setPhase("exit"), 350),
+        window.setTimeout(finishNow, 600)
       );
       return () => clearTimers();
     }
 
-    const host = hostRef.current;
-    if (!host) return;
+    const autoId = window.setTimeout(() => {
+      launchReveal(false);
+    }, AUTO_REVEAL_MS);
+    timersRef.current.push(autoId);
 
-    const handle = createIntroScene({
-      container: host,
-      onShowFinal: () => {
-        if (exitedRef.current) return;
-        setPhase("final");
-        clearTimers();
-        timersRef.current.push(
-          window.setTimeout(() => setPhase("exit"), FINAL_TO_EXIT_MS),
-          window.setTimeout(finishNow, FINAL_TO_DONE_MS)
-        );
-      },
-    });
+    return () => clearTimers();
+  }, [finishNow, launchReveal]);
 
-    if (!handle) {
-      setWebglOk(false);
-    } else {
-      sceneRef.current = handle;
-    }
-
-    return () => {
-      clearTimers();
-      if (sceneRef.current) {
-        sceneRef.current.dispose();
-        sceneRef.current = null;
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Any keypress launches the 3D split + Netflix sound (Escape skips immediately)
+  // Any keypress triggers the reveal with sound (Escape skips immediately)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         finishNow();
         return;
       }
-      // Ignore pure modifier keys alone
       if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
       if (!startedRef.current && !exitedRef.current) {
-        triggerReveal();
+        launchReveal(true);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [finishNow, triggerReveal]);
+  }, [finishNow, launchReveal]);
 
-  // Dispose Web Audio context cleanly on unmount
+  // Clean up Web Audio context on unmount
   useEffect(() => {
     return () => {
       if (audioCtxRef.current) {
@@ -206,39 +189,19 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
     };
   }, []);
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!sceneRef.current) return;
-    const nx = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
-    const ny = -((e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1);
-    sceneRef.current.setPointerNormalized(nx, ny);
-  };
-
-  const handlePointerLeave = () => {
-    sceneRef.current?.setPointerNormalized(0, 0);
-  };
-
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    const touch = e.touches[0];
-    if (!touch || !sceneRef.current) return;
-    const nx = (touch.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
-    const ny = -((touch.clientY / Math.max(window.innerHeight, 1)) * 2 - 1);
-    sceneRef.current.setPointerNormalized(nx, ny);
-  };
-
   const showFinal = phase === "final" || phase === "exit";
 
   return (
     <div
       role="dialog"
-      aria-label="Introduction 3D TV-BADR"
-      onClick={phase === "idle" ? triggerReveal : undefined}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-      onTouchMove={handleTouchMove}
+      aria-label="Introduction TV-BADR"
+      onClick={phase === "zoom" ? () => launchReveal(true) : undefined}
       style={{ touchAction: "manipulation" }}
-      className={`intro-3d-overlay fixed inset-0 z-[12000] flex items-center justify-center overflow-hidden bg-[#050306] ${
-        phase === "idle" ? "cursor-pointer" : ""
-      } ${showFinal ? "show-final" : ""} ${phase === "exit" ? "is-exit" : ""}`}
+      className={`intro-fast-overlay fixed inset-0 z-[12000] flex items-center justify-center overflow-hidden bg-[#030203] ${
+        phase === "zoom" ? "cursor-pointer" : ""
+      } ${phase === "reveal" ? "is-reveal" : ""} ${showFinal ? "show-final" : ""} ${
+        phase === "exit" ? "is-exit" : ""
+      }`}
     >
       {/* Inline audio element with playsInline for iOS Safari / Android Chrome */}
       <audio
@@ -249,13 +212,21 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
         className="hidden"
       />
 
-      {/* Isolated empty WebGL container (no React siblings inside) */}
-      <div
-        ref={hostRef}
-        className={`intro-3d-host pointer-events-none absolute inset-0 ${
-          !webglOk ? "hidden" : ""
-        }`}
-      />
+      {/* Lightweight 29KB WebP monogram stage — zero WebGL compilation stall */}
+      <div className="intro-webp-stage pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden bg-[#030203]">
+        <img
+          src={INTRO_IMG_SRC}
+          alt=""
+          width={1280}
+          height={714}
+          decoding="async"
+          fetchPriority="high"
+          className="intro-webp-img h-full w-full max-w-[1440px] object-contain sm:object-cover"
+        />
+      </div>
+
+      {/* Subtle anamorphic crimson flash streak on reveal */}
+      <div className="intro-flash-streak pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2" />
 
       {/* Soft cinematic vignette frame */}
       <div className="intro-vignette pointer-events-none absolute inset-0" />
@@ -274,20 +245,17 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
         <div className="intro-final-line" />
       </div>
 
-      {/* First-frame minimal luxury typography matching reference (NO sound icon/mention) */}
-      {phase === "idle" && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[max(2rem,env(safe-area-inset-bottom))] z-[4] flex flex-col items-center px-4 text-center select-none">
+      {/* First-frame minimal luxury typography (NO sound icon/mention) */}
+      {phase === "zoom" && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[max(1.85rem,env(safe-area-inset-bottom))] z-[4] flex flex-col items-center px-4 text-center select-none">
           <div className="font-display text-[clamp(0.76rem,1.45vw,1.02rem)] font-bold uppercase tracking-[0.26em] text-zinc-100/95">
             TV-BADR <span className="mx-1.5 text-zinc-400">·</span> FILM &amp; STREAMING
           </div>
-          <div className="mt-2 h-[1px] w-[min(320px,62vw)] bg-gradient-to-r from-transparent via-[#e50914]/55 to-transparent" />
-          <div className="mt-2 text-[clamp(0.62rem,1.05vw,0.74rem)] font-medium uppercase tracking-[0.28em] text-zinc-400/90">
-            Appuyer pour entrer
-          </div>
+          <div className="mt-2 h-[1px] w-[min(300px,58vw)] bg-gradient-to-r from-transparent via-[#e50914]/60 to-transparent" />
         </div>
       )}
 
-      {/* Minimal hairline PASSER button matching reference */}
+      {/* Minimal hairline PASSER button */}
       {phase !== "exit" && (
         <button
           type="button"
@@ -295,7 +263,7 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
             e.stopPropagation();
             finishNow();
           }}
-          className="absolute right-[max(1.25rem,env(safe-area-inset-right))] top-[max(1.25rem,env(safe-area-inset-top))] z-[5] cursor-pointer rounded-[3px] border border-white/25 bg-[#0e0a0b]/55 px-3.5 py-1 text-[0.7rem] font-medium uppercase tracking-[0.18em] text-zinc-200 transition-colors hover:border-[#e50914]/70 hover:bg-[#e50914]/85 hover:text-white"
+          className="absolute right-[max(1.15rem,env(safe-area-inset-right))] top-[max(1.15rem,env(safe-area-inset-top))] z-[5] cursor-pointer rounded-[3px] border border-white/25 bg-[#0e0a0b]/60 px-3.5 py-1 text-[0.7rem] font-medium uppercase tracking-[0.18em] text-zinc-200 transition-colors hover:border-[#e50914]/75 hover:bg-[#e50914]/85 hover:text-white"
         >
           Passer
         </button>

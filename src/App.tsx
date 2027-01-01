@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Film,
   Home,
+  Info,
   Search,
   Share2,
   ShieldCheck,
@@ -17,6 +18,7 @@ import { BrandLogo } from "./components/BrandLogo";
 import { ContentRow } from "./components/ContentRow";
 import { DetailsPage } from "./components/DetailsPage";
 import { DownloadSheet } from "./components/DownloadSheet";
+import { GuideSheet } from "./components/GuideSheet";
 import { HeroCarousel } from "./components/HeroCarousel";
 import { IntroSplash } from "./components/IntroSplash";
 import { LandscapeCard } from "./components/LandscapeCard";
@@ -127,6 +129,7 @@ export default function App() {
   const [extraCatalog, setExtraCatalog] = useState<CatalogItem[]>([]);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [adBlockOpen, setAdBlockOpen] = useState<boolean>(false);
+  const [guideOpen, setGuideOpen] = useState<boolean>(false);
 
   const [watchProgress, setWatchProgress] = useState<WatchProgressMap>(() =>
     loadWatchProgress()
@@ -381,19 +384,21 @@ export default function App() {
   // Body scroll lock while overlay is open
   useEffect(() => {
     const locked = Boolean(
-      playingItem || downloadState || detailsItem || showIntro || adBlockOpen
+      playingItem || downloadState || detailsItem || showIntro || adBlockOpen || guideOpen
     );
     document.body.style.overflow = locked ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [playingItem, downloadState, detailsItem, showIntro, adBlockOpen]);
+  }, [playingItem, downloadState, detailsItem, showIntro, adBlockOpen, guideOpen]);
 
   // Escape key closes overlays cleanly
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (adBlockOpen) {
+      if (guideOpen) {
+        setGuideOpen(false);
+      } else if (adBlockOpen) {
         setAdBlockOpen(false);
       } else if (downloadState) {
         setDownloadState(null);
@@ -408,7 +413,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [adBlockOpen, downloadState, playingItem, detailsItem, searchOpen]);
+  }, [guideOpen, adBlockOpen, downloadState, playingItem, detailsItem, searchOpen]);
 
   const navigate = useCallback(
     (next: NavKey) => {
@@ -698,38 +703,49 @@ export default function App() {
                 );
               })}
             </div>
-            <div
-              className="hidden shrink-0 items-center gap-2 rounded-full border border-white/[0.11] bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(14,14,18,0.82)_100%)] px-3 py-1.5 text-[0.75rem] tabular-nums tracking-[0.04em] text-[#b4b8c2] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md sm:inline-flex"
-              aria-label="Statistiques du catalogue"
-            >
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Film className="h-[13px] w-[13px] text-[#e50914]/90" aria-hidden="true" />
-                <strong className="font-bold text-[#f8fafc]">
-                  {catalogCounts.movies.toLocaleString("fr-FR")}
-                </strong>
-                <span className="text-[0.68rem] uppercase tracking-[0.08em] text-[#8f95a3]">
-                  Films
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#e50914]/40 bg-[#e50914]/12 px-2.5 py-1.5 text-[0.7rem] font-semibold text-zinc-100 shadow-[0_6px_18px_rgba(0,0,0,0.28)] backdrop-blur-md transition-colors hover:border-[#e50914]/75 hover:bg-[#e50914]/22 hover:text-white sm:px-3 sm:text-[0.72rem]"
+              >
+                <Info className="h-[13px] w-[13px] shrink-0 text-[#ff4d57]" aria-hidden="true" />
+                <span>Important à lire</span>
+              </button>
+
+              <div
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.11] bg-[linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(14,14,18,0.82)_100%)] px-2.5 py-1.5 text-[0.7rem] tabular-nums tracking-[0.03em] text-[#b4b8c2] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md sm:gap-2 sm:px-3 sm:text-[0.75rem] sm:tracking-[0.04em]"
+                aria-label="Statistiques du catalogue"
+              >
+                <span className="inline-flex items-center gap-1 whitespace-nowrap sm:gap-1.5">
+                  <Film className="h-[13px] w-[13px] text-[#e50914]/90" aria-hidden="true" />
+                  <strong className="font-bold text-[#f8fafc]">
+                    {catalogCounts.movies.toLocaleString("fr-FR")}
+                  </strong>
+                  <span className="text-[0.62rem] uppercase tracking-[0.08em] text-[#8f95a3] sm:text-[0.68rem]">
+                    Films
+                  </span>
                 </span>
-              </span>
 
-              <span
-                className="h-3 w-px bg-gradient-to-b from-transparent via-white/25 to-transparent"
-                aria-hidden="true"
-              />
+                <span
+                  className="h-3 w-px bg-gradient-to-b from-transparent via-white/25 to-transparent"
+                  aria-hidden="true"
+                />
 
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Tv className="h-[13px] w-[13px] text-[#e50914]/90" aria-hidden="true" />
-                <strong className="font-bold text-[#f8fafc]">
-                  {catalogCounts.tvs.toLocaleString("fr-FR")}
-                </strong>
-                <span className="text-[0.68rem] uppercase tracking-[0.08em] text-[#8f95a3]">
-                  Séries
+                <span className="inline-flex items-center gap-1 whitespace-nowrap sm:gap-1.5">
+                  <Tv className="h-[13px] w-[13px] text-[#e50914]/90" aria-hidden="true" />
+                  <strong className="font-bold text-[#f8fafc]">
+                    {catalogCounts.tvs.toLocaleString("fr-FR")}
+                  </strong>
+                  <span className="text-[0.62rem] uppercase tracking-[0.08em] text-[#8f95a3] sm:text-[0.68rem]">
+                    Séries
+                  </span>
                 </span>
-              </span>
 
-              <span className="hidden items-center gap-1.5 whitespace-nowrap border-l border-[#e50914]/30 pl-2 text-[0.68rem] font-semibold text-zinc-300 md:inline-flex">
-                {catalogCounts.total.toLocaleString("fr-FR")} titres
-              </span>
+                <span className="hidden items-center gap-1.5 whitespace-nowrap border-l border-[#e50914]/30 pl-2 text-[0.68rem] font-semibold text-zinc-300 md:inline-flex">
+                  {catalogCounts.total.toLocaleString("fr-FR")} titres
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -1137,10 +1153,13 @@ export default function App() {
         />
       </div>
 
+      {/* Quick Usage Guide Modal */}
+      <GuideSheet open={guideOpen} onClose={() => setGuideOpen(false)} />
+
       {/* Free Ad-Blocker Extension Modal */}
       <AdBlockSheet open={adBlockOpen} onClose={() => setAdBlockOpen(false)} />
 
-      {/* Smooth 1.5s 3D Intro Splash */}
+      {/* Ultra-fast WebP Intro Splash */}
       {showIntro && <IntroSplash onDone={() => setShowIntro(false)} />}
     </div>
   );

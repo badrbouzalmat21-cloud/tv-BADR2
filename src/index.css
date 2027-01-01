@@ -200,29 +200,91 @@
   }
 }
 
-/* Real Three.js 3D TV-BADR Intro Overlay & Final Lockup */
-.intro-3d-overlay {
-  opacity: 1;
-  transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.68s;
+/* Ultra-fast GPU-accelerated WebP TV-BADR Intro Overlay & Final Lockup */
+@keyframes introWebpZoomIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
 }
 
-.intro-3d-overlay.is-exit {
+@keyframes introFlashStreak {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(0.18);
+  }
+  38% {
+    opacity: 0.92;
+    transform: translateY(-50%) scaleX(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(1.35);
+  }
+}
+
+.intro-fast-overlay {
+  opacity: 1;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s;
+}
+
+.intro-fast-overlay.is-exit {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
 
-.intro-3d-host {
-  transition: opacity 0.65s ease, transform 1.05s cubic-bezier(0.16, 1, 0.3, 1);
+.intro-webp-stage {
+  transition: opacity 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.56s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
 }
 
-.intro-3d-overlay.show-final .intro-3d-host {
-  opacity: 0.72;
-  transform: scale(0.97);
+.intro-webp-img {
+  animation: introWebpZoomIn 0.96s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
 }
 
-.intro-3d-overlay.is-exit .intro-3d-host {
-  transform: scale(0.91);
+.intro-fast-overlay.is-reveal .intro-webp-stage {
+  opacity: 0.25;
+  transform: scale(1.24);
+}
+
+.intro-fast-overlay.show-final .intro-webp-stage {
+  opacity: 0.14;
+  transform: scale(1.34);
+}
+
+.intro-fast-overlay.is-exit .intro-webp-stage {
+  opacity: 0;
+  transform: scale(1.42);
+}
+
+.intro-flash-streak {
+  z-index: 2;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(229, 9, 20, 0.28) 22%,
+    rgba(255, 224, 224, 0.95) 50%,
+    rgba(229, 9, 20, 0.28) 78%,
+    transparent 100%
+  );
+  box-shadow: 0 0 26px 4px rgba(229, 9, 20, 0.72);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro-fast-overlay.is-reveal .intro-flash-streak {
+  animation: introFlashStreak 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .intro-vignette {
@@ -246,35 +308,36 @@
     transparent 76%
   );
   opacity: 0;
-  transform: scale(1.26);
-  transition: opacity 0.85s ease, transform 1.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: scale(1.24);
+  transition: opacity 0.48s ease, transform 0.68s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.intro-3d-overlay.show-final .intro-final-glow {
+.intro-fast-overlay.show-final .intro-final-glow {
   opacity: 1;
   transform: scale(1);
 }
 
-.intro-3d-overlay.is-exit .intro-final-glow {
+.intro-fast-overlay.is-exit .intro-final-glow {
   opacity: 0;
-  transform: scale(0.76);
+  transform: scale(0.78);
 }
 
 .intro-final-lockup {
   opacity: 0;
-  transform: scale(1.38);
-  transition: opacity 0.62s ease, transform 1.05s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: scale(1.28);
+  transition: opacity 0.4s ease, transform 0.64s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
 }
 
-.intro-3d-overlay.show-final .intro-final-lockup {
+.intro-fast-overlay.show-final .intro-final-lockup {
   opacity: 1;
   transform: scale(1);
 }
 
-.intro-3d-overlay.is-exit .intro-final-lockup {
+.intro-fast-overlay.is-exit .intro-final-lockup {
   opacity: 0;
-  transform: scale(0.78);
-  transition: opacity 0.58s ease, transform 0.68s cubic-bezier(0.4, 0, 0.2, 1);
+  transform: scale(0.84);
+  transition: opacity 0.38s ease, transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .intro-final-wordmark {
@@ -319,10 +382,10 @@
     transparent 100%
   );
   box-shadow: 0 0 16px rgba(229, 9, 20, 0.92);
-  transition: width 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+  transition: width 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.08s;
 }
 
-.intro-3d-overlay.show-final .intro-final-line {
+.intro-fast-overlay.show-final .intro-final-line {
   width: clamp(220px, 42vw, 460px);
 }
 
@@ -380,13 +443,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .intro-3d-overlay,
-  .intro-3d-host,
+  .intro-fast-overlay,
+  .intro-webp-stage,
   .intro-final-glow,
   .intro-final-lockup,
   .intro-final-line {
-    transition-duration: 0.2s !important;
+    transition-duration: 0.18s !important;
   }
+  .intro-webp-img,
+  .intro-flash-streak,
   .platform-pop,
   .platform-ripple,
   .platform-sheen {
