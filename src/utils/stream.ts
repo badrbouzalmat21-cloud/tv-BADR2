@@ -89,9 +89,9 @@ export function buildCobaltUrl(
   const eid = encodeURIComponent(id);
   const isTv = Boolean(season && episode);
   if (isTv) {
-    return `https://cinesrc.st/embed/tv/${eid}?s=${encodeURIComponent(season || 1)}&e=${encodeURIComponent(episode || 1)}&color=%23FFD700`;
+    return `https://cinesrc.st/embed/tv/${eid}?s=${encodeURIComponent(season || 1)}&e=${encodeURIComponent(episode || 1)}&autoplay=true&autonext=false&continueprompt=false&color=%23FFD700`;
   }
-  return `https://cinesrc.st/embed/movie/${eid}?color=%23FFD700`;
+  return `https://cinesrc.st/embed/movie/${eid}?autoplay=true&autonext=false&continueprompt=false&color=%23FFD700`;
 }
 
 export function buildPlayerUrl(

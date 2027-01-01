@@ -163,7 +163,7 @@ export function getSource4CaptionText(cues: S4Cue[], time: number): string {
 
 function loadCandidateCues(cand: RawS4Subtitle): Promise<S4Cue[]> {
   if (!cand.url) return Promise.reject(new Error("no url"));
-  return fetchWithTimeout(cand.url, "force-cache", 3500)
+  return fetchWithTimeout(cand.url, "force-cache", 3000)
     .then((r) => {
       if (!r.ok) throw new Error(`dl ${r.status}`);
       return r.arrayBuffer();
@@ -204,7 +204,7 @@ export function fetchSource4ArabicCues(
         ? `/series/${encodeURIComponent(imdb)}:${sNum}:${eNum}.json`
         : `/movie/${encodeURIComponent(imdb)}.json`);
 
-    const p = fetchWithTimeout(url, "default", 3500)
+    const p = fetchWithTimeout(url, "default", 3000)
       .then((r) => {
         if (!r.ok) throw new Error(`subs ${r.status}`);
         return r.json() as Promise<{ subtitles?: RawS4Subtitle[] }>;

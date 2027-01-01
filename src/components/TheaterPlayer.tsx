@@ -249,6 +249,7 @@ export function TheaterPlayer({
 
   const isCinejoy = activeProvider === "p3";
   const isSource4 = activeProvider === "p4";
+  const hasForcedArabicOverlay = activeProvider === "p2" || activeProvider === "p4";
   const isSource4Direct = isSource4 && s4Server === "v" && s4DirectAllowed();
   const cjStreamUrl =
     item && cjImdbId
@@ -1168,29 +1169,28 @@ export function TheaterPlayer({
     }
     s4CuesRef.current = [];
     s4CapsShownRef.current = "";
-    setS4CapsText("");
-    setS4Loading(false);
+    setS4CapsText((prev) => (prev ? "" : prev));
+    setS4Loading((prev) => (prev ? false : prev));
     setS4SubState("loading");
   }, []);
 
-  // Reset spinner only when iframe URL/sandbox actually changes
+  // Keep spinner off fast so embeds paint immediately with zero visual or GPU delay
   useEffect(() => {
     if (isCinejoy || isSource4Direct || !iframeKey) return;
     setFrameLoaded(false);
-    // Keep spinner ultra-brief so the iframe renders right away with no GPU spin overhead
-    const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 200);
+    const spinnerTimer = window.setTimeout(() => setFrameLoaded(true), 120);
     return () => window.clearTimeout(spinnerTimer);
   }, [isCinejoy, isSource4Direct, iframeKey]);
 
-  // Mount Source 2 (formerly Source 4: dual player with fast startup + forced AR overlay)
+  // Mount forced Arabic RTL overlay for Source 2 (p2) and Source 3 (p4), plus Lecteur 1 direct HLS on localhost
   useEffect(() => {
-    if (!isSource4 || !item) {
+    if (!hasForcedArabicOverlay || !item) {
       destroySource4Player(true);
       return;
     }
 
-    const useEmbed = s4Server === "c" || !s4DirectAllowed();
-    if (useEmbed && s4Server !== "c") {
+    const useEmbed = !isSource4 || s4Server === "c" || !s4DirectAllowed();
+    if (isSource4 && useEmbed && s4Server !== "c") {
       setS4Server("c");
       return;
     }
@@ -1249,7 +1249,7 @@ export function TheaterPlayer({
 
     // Lecteur 1 (localhost only): resolve HLS stream fast and play in local <video> + hls.js
     const abortCtrl = new AbortController();
-    const resolveTimer = window.setTimeout(() => abortCtrl.abort(), 4500);
+    const resolveTimer = window.setTimeout(() => abortCtrl.abort(), 3000);
     let stallTimer: number | null = null;
     let activeVideo: HTMLVideoElement | null = null;
     let activeOnWaiting: (() => void) | null = null;
@@ -1352,20 +1352,21 @@ export function TheaterPlayer({
           const hls = new Hls({
             enableWorker: true,
             startLevel: 0,
+            startFragPrefetch: true,
             abrEwmaDefaultEstimate: 900_000,
             abrBandWidthFactor: 0.75,
             abrBandWidthUpFactor: 0.5,
             capLevelToPlayerSize: false,
-            maxBufferLength: 14,
-            maxMaxBufferLength: 26,
-            maxBufferSize: 28 * 1000 * 1000,
-            backBufferLength: 12,
+            maxBufferLength: 10,
+            maxMaxBufferLength: 20,
+            maxBufferSize: 20 * 1000 * 1000,
+            backBufferLength: 10,
             maxBufferHole: 0.6,
             nudgeOffset: 0.2,
             nudgeMaxRetry: 8,
-            manifestLoadingTimeOut: 6000,
-            levelLoadingTimeOut: 6000,
-            fragLoadingTimeOut: 8000,
+            manifestLoadingTimeOut: 4500,
+            levelLoadingTimeOut: 4500,
+            fragLoadingTimeOut: 6000,
           });
           s4HlsRef.current = hls;
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -1405,7 +1406,7 @@ export function TheaterPlayer({
         s4LoadTimerRef.current = window.setTimeout(() => {
           if (token !== s4TokenRef.current || failed) return;
           if (video.readyState < 2) fallbackToEmbed();
-        }, 7000);
+        }, 5500);
       })
       .catch(() => {
         window.clearTimeout(resolveTimer);
@@ -1428,7 +1429,7 @@ export function TheaterPlayer({
       destroySource4Player(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSource4, item?.id, item?.type, season, episode, s4Server]);
+  }, [hasForcedArabicOverlay, isSource4, item?.id, item?.type, season, episode, s4Server]);
 
   // Listen for iframe playback confirmation and throttled watch progress postMessages
   useEffect(() => {
@@ -2018,10 +2019,25 @@ export function TheaterPlayer({
               loading="eager"
               onLoad={() => setFrameLoaded(true)}
               className="absolute inset-0 z-10 block h-full w-full border-0 bg-black"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+              allowFullScreen
               referrerPolicy="origin"
               {...(useSandbox ? { sandbox: COBALT_SANDBOX_FLAGS } : {})}
             />
+            {/* Forced Arabic RTL caption overlay for Source 3 */}
+            {s4CapsText && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-[12%] z-[45] flex justify-center px-[5%] text-center [contain:layout_style]"
+              >
+                <span
+                  dir="rtl"
+                  className="inline-block max-w-[94%] whitespace-pre-line rounded-[6px] bg-black/75 px-3 py-[3px] text-[clamp(15px,2.3vw,27px)] font-semibold leading-[1.5] text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.85)] [unicode-bidi:plaintext]"
+                >
+                  {s4CapsText}
+                </span>
+              </div>
+            )}
           </>
         )}
 
@@ -2389,9 +2405,18 @@ export function TheaterPlayer({
           </div>
         ) : (
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
-            <span className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 text-[0.74rem] font-medium text-zinc-400">
-              <Subtitles className="h-3.5 w-3.5 text-zinc-500" />
-              <span>{t.player.ccHint}</span>
+            <span
+              title="Sous-titres arabes activés automatiquement dans la Source 3"
+              className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap text-[0.72rem] font-semibold text-emerald-300"
+            >
+              <Subtitles className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <span>
+                {s4SubState === "ok"
+                  ? "Sous-titres : AR forcé ✓"
+                  : s4SubState === "none"
+                    ? "Sous-titres : AR indisponibles"
+                    : "Sous-titres : AR forcé (chargement…)"}
+              </span>
             </span>
           </div>
         )}
