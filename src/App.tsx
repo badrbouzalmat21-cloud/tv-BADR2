@@ -393,7 +393,7 @@ export default function App() {
 
   const goToPage = useCallback((page: number) => {
     setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
   }, []);
 
   const catalogCounts = useMemo(() => {
@@ -471,7 +471,11 @@ export default function App() {
       } else if (downloadState) {
         setDownloadState(null);
       } else if (playingItem) {
-        setPlayingItem(null);
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        } else {
+          setPlayingItem(null);
+        }
       } else if (detailsItem) {
         setDetailsItem(null);
       } else if (searchOpen) {
@@ -489,14 +493,14 @@ export default function App() {
         setActiveGenre("Tout");
         setActivePlatform("all");
         setSearchQuery("");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0 });
         return;
       }
       setNavStack((prev) => [...prev, activeNav]);
       setActiveNav(next);
       setActiveGenre("Tout");
       setActivePlatform("all");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0 });
     },
     [activeNav]
   );
@@ -521,13 +525,13 @@ export default function App() {
       setActiveNav(prev);
       setActiveGenre("Tout");
       setActivePlatform("all");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0 });
       return;
     }
     setActiveNav("all");
     setActiveGenre("Tout");
     setActivePlatform("all");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
   }, [isSearching, activeGenre, isPlatformFiltered, navStack]);
 
   const handleToggleSave = useCallback((id: string) => {
@@ -811,7 +815,7 @@ export default function App() {
             lang={lang}
             onSelect={(platform) => {
               setActivePlatform(platform);
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              window.scrollTo({ top: 0 });
             }}
           />
         </div>
@@ -849,7 +853,7 @@ export default function App() {
               lang={lang}
               onSelect={(platform) => {
                 setActivePlatform(platform);
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                window.scrollTo({ top: 0 });
               }}
             />
           </div>
@@ -1403,7 +1407,7 @@ export default function App() {
             setActiveGenre("Tout");
             setSearchQuery(actor);
             setSearchOpen(true);
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            window.scrollTo({ top: 0 });
           }}
         />
       </div>

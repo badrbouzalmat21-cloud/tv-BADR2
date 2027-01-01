@@ -6,6 +6,7 @@ import {
   Maximize2,
   Minimize2,
   Play,
+  RectangleHorizontal,
   Server,
   ShieldCheck,
   SkipForward,
@@ -181,9 +182,20 @@ export function TheaterPlayer({
   const receivedRealProgressRef = useRef(false);
   const openTimestampRef = useRef<number>(Date.now());
   const lastReportedRef = useRef<number>(0);
+  const lastProgressReportAtRef = useRef<number>(0);
+  const itemRef = useRef<CatalogItem | null>(item);
+  itemRef.current = item;
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fsExitVisible, setFsExitVisible] = useState(false);
+  const [isVideoPaused, setIsVideoPaused] = useState(false);
+  const [isLandscape, setIsLandscape] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia?.("(orientation: landscape)").matches ?? true
+      : true
+  );
+  const [videoFitMode, setVideoFitMode] = useState<"cover" | "fill" | "contain">("cover");
+  const [videoFitCustom, setVideoFitCustom] = useState(false);
   const [frameLoaded, setFrameLoaded] = useState(false);
   const [episodesOpen, setEpisodesOpen] = useState(false);
   const [drawerSeason, setDrawerSeason] = useState(season);
@@ -195,6 +207,19 @@ export function TheaterPlayer({
   const [cjSubOptions, setCjSubOptions] = useState<CinejoySubCandidate[]>([]);
   const [cjSubLangResolved, setCjSubLangResolved] = useState<string>("ar");
   const [cjSubIdx, setCjSubIdx] = useState<number>(0);
+  const [cjQualityLevels, setCjQualityLevels] = useState<{ index: number; height: number; label: string }[]>([]);
+  const [cjSelectedQuality, setCjSelectedQuality] = useState<number>(() => {
+    try {
+      const saved = window.localStorage.getItem("tv_badr_quality_v1");
+      if (saved === null) return -1;
+      const n = Number(saved);
+      return Number.isFinite(n) && n >= -1 ? n : -1;
+    } catch {
+      return -1;
+    }
+  });
+  const cjSelectedQualityRef = useRef<number>(cjSelectedQuality);
+  cjSelectedQualityRef.current = cjSelectedQuality;
   const blockedCount = useBlockedCount();
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
@@ -256,9 +281,9 @@ export function TheaterPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [titleKey]);
 
-  // Elapsed-time fallback progress update every 20s when embed doesn't send timeupdate
+  // Elapsed-time fallback progress update every 30s only for iframe embeds (Source 1 reports real timeupdate)
   useEffect(() => {
-    if (!item || !onProgressUpdate) return;
+    if (!item || !onProgressUpdate || isCinejoy) return;
     const runtimeSec = parseRuntimeMinutes(item.runtime, item.type) * 60;
     const entry = progressMap?.[`${item.type}:${item.id}`];
     const baseRatio =
@@ -270,15 +295,15 @@ export function TheaterPlayer({
       if (receivedRealProgressRef.current) return;
       const elapsedSec = (Date.now() - openTimestampRef.current) / 1000;
       const estimate = Math.min(0.95, baseRatio + elapsedSec / Math.max(600, runtimeSec));
-      if (estimate - lastReportedRef.current >= 0.01) {
+      if (estimate - lastReportedRef.current >= 0.02) {
         lastReportedRef.current = estimate;
         onProgressUpdate(item, estimate, season, episode);
       }
-    }, 20000);
+    }, 30000);
 
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [titleKey]);
+  }, [titleKey, isCinejoy]);
 
   // Resolve IMDb ID for Source 1 (Cinejoy/vedge)
   useEffect(() => {
@@ -400,12 +425,16 @@ export function TheaterPlayer({
     }
   }, []);
 
-  // Mount / destroy Source 1 (Cinejoy/vedge) HLS player
+  const currentItemId = item?.id ?? "";
+  const currentItemType = item?.type ?? "";
+
+  // Mount / destroy Source 1 (Cinejoy/vedge) HLS player — tuned for instant start & zero fullscreen stalls
   useEffect(() => {
-    if (!item || !isCinejoy) {
+    if (!currentItemId || !isCinejoy) {
       destroyCinejoyPlayer(true);
       setCjError(null);
       setCjLoading(false);
+      setIsVideoPaused(false);
       return;
     }
 
@@ -429,9 +458,24 @@ export function TheaterPlayer({
     destroyCinejoyPlayer(false);
     setCjError(null);
     setCjLoading(true);
+    setIsVideoPaused(false);
 
     let failed = false;
     let disposed = false;
+    let networkRetries = 0;
+    let mediaRecoverCount = 0;
+    let stallTimer: number | null = null;
+    let lastStallTime = -1;
+    let stallRecoveries = 0;
+
+    setCjQualityLevels([]);
+
+    const clearStallTimer = () => {
+      if (stallTimer !== null) {
+        window.clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
 
     const clearLoading = () => {
       if (cjLoadTimerRef.current !== null) {
@@ -444,6 +488,7 @@ export function TheaterPlayer({
     const fail = (reason: string) => {
       if (failed || disposed) return;
       failed = true;
+      clearStallTimer();
       clearLoading();
       destroyCinejoyPlayer(true);
       setCjError(reason || "");
@@ -472,11 +517,59 @@ export function TheaterPlayer({
 
     const onLoadedData = () => {
       clearLoading();
+      clearStallTimer();
       ensureActiveSubShowing();
     };
     const onPlaying = () => {
       clearLoading();
+      clearStallTimer();
+      stallRecoveries = 0;
+      setIsVideoPaused(false);
       ensureActiveSubShowing();
+    };
+    const onCanPlay = () => {
+      clearLoading();
+      clearStallTimer();
+    };
+    const onWaiting = () => {
+      if (disposed || failed || video.paused || video.ended) return;
+      lastStallTime = video.currentTime;
+      clearStallTimer();
+      stallTimer = window.setTimeout(() => {
+        if (disposed || failed || video.paused || video.ended) return;
+        if (Math.abs(video.currentTime - lastStallTime) > 0.25) return;
+        stallRecoveries += 1;
+        const hls = hlsRef.current;
+        if (hls) {
+          // Drop one quality level automatically in Auto mode when buffering stalls
+          if (cjSelectedQualityRef.current === -1 && hls.currentLevel > 0) {
+            const lower = Math.max(0, hls.currentLevel - 1);
+            hls.nextLevel = lower;
+            hls.autoLevelCapping = lower;
+          }
+          try {
+            hls.startLoad(Math.max(0, video.currentTime));
+          } catch {
+            // ignore
+          }
+        }
+        try {
+          if (stallRecoveries <= 2 && video.readyState >= 1) {
+            video.currentTime = video.currentTime + 0.15;
+          }
+        } catch {
+          // ignore
+        }
+        tryPlay();
+      }, 4500);
+    };
+    const onPause = () => {
+      clearStallTimer();
+      setIsVideoPaused(true);
+    };
+    const onEnded = () => {
+      clearStallTimer();
+      setIsVideoPaused(true);
     };
     const onVideoError = () => fail("erreur vidéo");
     const onNativeMetadata = () => {
@@ -485,7 +578,11 @@ export function TheaterPlayer({
     };
 
     video.addEventListener("loadeddata", onLoadedData);
+    video.addEventListener("canplay", onCanPlay);
     video.addEventListener("playing", onPlaying);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("pause", onPause);
+    video.addEventListener("ended", onEnded);
     video.addEventListener("error", onVideoError);
 
     if (Hls.isSupported()) {
@@ -493,47 +590,98 @@ export function TheaterPlayer({
         const hls = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
-          startLevel: -1,
-          abrEwmaDefaultEstimate: 1_500_000,
-          capLevelToPlayerSize: true,
+          startLevel: 0,
+          abrEwmaDefaultEstimate: 900_000,
+          abrBandWidthFactor: 0.75,
+          abrBandWidthUpFactor: 0.5,
+          capLevelToPlayerSize: false,
           startFragPrefetch: true,
-          maxBufferLength: 20,
-          maxMaxBufferLength: 45,
-          maxBufferHole: 0.4,
-          backBufferLength: 20,
-          nudgeMaxRetry: 5,
-          manifestLoadingTimeOut: 7000,
-          manifestLoadingMaxRetry: 2,
+          progressive: true,
+          maxBufferLength: 18,
+          maxMaxBufferLength: 32,
+          maxBufferSize: 32 * 1000 * 1000,
+          maxBufferHole: 0.6,
+          highBufferWatchdogPeriod: 1.5,
+          nudgeOffset: 0.2,
+          nudgeMaxRetry: 10,
+          backBufferLength: 12,
+          manifestLoadingTimeOut: 6000,
+          manifestLoadingMaxRetry: 3,
           manifestLoadingRetryDelay: 200,
-          levelLoadingTimeOut: 7000,
-          levelLoadingMaxRetry: 2,
+          levelLoadingTimeOut: 6000,
+          levelLoadingMaxRetry: 3,
           levelLoadingRetryDelay: 200,
           fragLoadingTimeOut: 10000,
-          fragLoadingMaxRetry: 3,
-          fragLoadingRetryDelay: 200,
+          fragLoadingMaxRetry: 5,
+          fragLoadingRetryDelay: 250,
+          fragLoadingMaxRetryTimeout: 4000,
         });
         hlsRef.current = hls;
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+          const parsedLevels = (data?.levels ?? [])
+            .map((lvl, index) => {
+              const h = lvl.height || 0;
+              const label =
+                h >= 900 ? "1080p" : h >= 650 ? "720p" : h >= 420 ? "480p" : h > 0 ? "360p" : `${index + 1}`;
+              return { index, height: h, label };
+            })
+            .sort((a, b) => a.height - b.height);
+          setCjQualityLevels(parsedLevels);
+
+          // Apply saved quality cap (default: auto capped to <= 720p on mobile portrait/small screens to prevent stops)
+          const savedQ = cjSelectedQualityRef.current;
+          if (savedQ >= 0 && savedQ < (data?.levels?.length ?? 0)) {
+            hls.currentLevel = savedQ;
+            hls.nextLevel = savedQ;
+            hls.autoLevelCapping = savedQ;
+          } else {
+            const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 768;
+            if (isSmallScreen && parsedLevels.length > 1) {
+              const cap720 = parsedLevels.find((l) => l.height >= 480 && l.height <= 800);
+              hls.autoLevelCapping = cap720 ? cap720.index : Math.min(1, parsedLevels.length - 1);
+            } else {
+              hls.autoLevelCapping = -1;
+            }
+          }
+
           clearLoading();
           tryPlay();
           window.setTimeout(ensureActiveSubShowing, 150);
         });
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (!data || !data.fatal) return;
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !data.response) {
+          const code = data.response?.code;
+          if (code === 404) {
+            fail("indisponible");
+            return;
+          }
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+            networkRetries += 1;
             try {
-              hls.recoverMediaError();
+              hls.startLoad(Math.max(0, video.currentTime));
               return;
+            } catch {
+              // fall through
+            }
+          }
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            try {
+              if (mediaRecoverCount === 0) {
+                mediaRecoverCount += 1;
+                hls.recoverMediaError();
+                return;
+              }
+              if (mediaRecoverCount === 1) {
+                mediaRecoverCount += 1;
+                hls.swapAudioCodec();
+                hls.recoverMediaError();
+                return;
+              }
             } catch {
               // fall through to fail
             }
           }
-          const code = data.response?.code;
-          if (code === 404 || data.details === "manifestLoadError") {
-            fail("indisponible");
-          } else {
-            fail("erreur de lecture");
-          }
+          fail(data.details === "manifestLoadError" ? "indisponible" : "erreur de lecture");
         });
         hls.loadSource(cjStreamUrl);
         hls.attachMedia(video);
@@ -551,18 +699,24 @@ export function TheaterPlayer({
     cjLoadTimerRef.current = window.setTimeout(() => {
       if (disposed || failed) return;
       if (video.readyState < 2) fail("délai dépassé");
-    }, 15000);
+    }, 14000);
 
     return () => {
       disposed = true;
+      clearStallTimer();
       video.removeEventListener("loadeddata", onLoadedData);
+      video.removeEventListener("canplay", onCanPlay);
       video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("pause", onPause);
+      video.removeEventListener("ended", onEnded);
       video.removeEventListener("error", onVideoError);
       video.removeEventListener("loadedmetadata", onNativeMetadata);
       destroyCinejoyPlayer(false);
     };
   }, [
-    item,
+    currentItemId,
+    currentItemType,
     isCinejoy,
     cjImdbResolved,
     cjStreamUrl,
@@ -781,50 +935,53 @@ export function TheaterPlayer({
       };
     }
 
-    getCinejoySubOptions(item, season, episode, "ar")
-      .then(async (group) => {
-        if (isCancelled()) return;
-        if (!group || group.options.length === 0) {
-          if (!preAttached) {
-            clearCinejoyTrack();
-            setCjSubStatus(t.player.subsUnavailable);
+    // Delay uncached subtitle probing slightly so the HLS first segment gets 100% network priority
+    const subStartTimer = window.setTimeout(() => {
+      if (isCancelled()) return;
+      getCinejoySubOptions(item, season, episode, "ar")
+        .then(async (group) => {
+          if (isCancelled()) return;
+          if (!group || group.options.length === 0) {
+            if (!preAttached) {
+              clearCinejoyTrack();
+              setCjSubStatus(t.player.subsUnavailable);
+            }
+            return;
           }
-          return;
-        }
-        const total = group.options.length;
-        cjOptionsRef.current = group.options;
-        setCjSubOptions(group.options);
-        setCjSubLangResolved("ar");
+          const total = group.options.length;
+          cjOptionsRef.current = group.options;
+          setCjSubOptions(group.options);
+          setCjSubLangResolved("ar");
 
-        const loadedMap = cjLoadedByIdxRef.current;
-        let attachedAny = preAttached;
+          const loadedMap = cjLoadedByIdxRef.current;
+          let attachedAny = preAttached;
 
-        // First: probe top candidates fast in parallel (up to 8 on TV, 4 on movies) so we never stall on dead mirrors
-        const batchSize = item.type === "tv" ? Math.min(8, total) : Math.min(4, total);
-        const batchPromises = group.options.slice(0, batchSize).map((cand, idx) =>
-          loadCinejoySubtitleWithStats(cand, isCancelled).then((res) => {
-            if (isCancelled() || !res) return null;
-            if (res.stats.arabicChars < 20) return null;
-            loadedMap.set(idx, res);
+          // Probe only top 2 candidates in parallel so subtitles never choke video bandwidth or CPU
+          const batchSize = Math.min(2, total);
+          const batchPromises = group.options.slice(0, batchSize).map((cand, idx) =>
+            loadCinejoySubtitleWithStats(cand, isCancelled).then((res) => {
+              if (isCancelled() || !res) return null;
+              if (res.stats.arabicChars < 20) return null;
+              loadedMap.set(idx, res);
 
-            // Attach the very first valid Arabic track immediately for instant subtitle display
-            if (!attachedAny && !userPickedSubRef.current && res.stats.cueCount >= 5) {
-              const videoDur = videoRef.current?.duration ?? 0;
-              const quickScore = scoreTimingAgainstDuration(res.stats, videoDur);
-              if (quickScore >= -25 || idx === 0) {
-                if (attachCinejoyTrack(res.vtt, "ar", idx, false)) {
-                  attachedAny = true;
-                  cjSubIdxRef.current = idx;
-                  cjCurrentStatsRef.current = res.stats;
-                  setCjSubIdx(idx);
-                  const durTag = formatShortDuration(res.stats.dialogueLastSec);
-                  setCjSubStatus(`AR ${idx + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
+              // Attach the very first valid Arabic track immediately for instant subtitle display
+              if (!attachedAny && !userPickedSubRef.current && res.stats.cueCount >= 5) {
+                const videoDur = videoRef.current?.duration ?? 0;
+                const quickScore = scoreTimingAgainstDuration(res.stats, videoDur);
+                if (quickScore >= -25 || idx === 0) {
+                  if (attachCinejoyTrack(res.vtt, "ar", idx, false)) {
+                    attachedAny = true;
+                    cjSubIdxRef.current = idx;
+                    cjCurrentStatsRef.current = res.stats;
+                    setCjSubIdx(idx);
+                    const durTag = formatShortDuration(res.stats.dialogueLastSec);
+                    setCjSubStatus(`AR ${idx + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
+                  }
                 }
               }
-            }
-            return { idx, res };
-          })
-        );
+              return { idx, res };
+            })
+          );
 
         await Promise.allSettled(batchPromises);
         if (isCancelled() || userPickedSubRef.current) return;
@@ -896,9 +1053,11 @@ export function TheaterPlayer({
         if (isCancelled() || userPickedSubRef.current) return;
         setCjSubStatus(t.player.subsUnavailable);
       });
+    }, 350);
 
     return () => {
       disposed = true;
+      window.clearTimeout(subStartTimer);
     };
     // Intentionally depend on stable media primitives so App progress ticks never reset user subtitle choice
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1054,7 +1213,17 @@ export function TheaterPlayer({
     };
   }, []);
 
-  // Show "Quitter plein écran" briefly (2s) on entering fullscreen or user activity, then hide it
+  // Keep orientation synced for smart fullscreen fit (landscape=cover, portrait=contain)
+  useEffect(() => {
+    const mq = window.matchMedia?.("(orientation: landscape)");
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setIsLandscape(e.matches);
+    setIsLandscape(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  // Show exit/format controls reliably on pause, mouse move, touch, tap, or key press (capture phase so native <video> controls can't swallow events)
   useEffect(() => {
     const clearHideTimer = () => {
       if (fsExitTimerRef.current !== null) {
@@ -1072,23 +1241,37 @@ export function TheaterPlayer({
     const scheduleHide = () => {
       clearHideTimer();
       setFsExitVisible(true);
+      if (isVideoPaused) return;
       fsExitTimerRef.current = window.setTimeout(() => {
         setFsExitVisible(false);
         fsExitTimerRef.current = null;
-      }, 2000);
+      }, 4000);
     };
 
     scheduleHide();
 
     const onActivity = () => scheduleHide();
-    const events: (keyof WindowEventMap)[] = ["mousemove", "pointermove", "touchstart", "keydown"];
-    events.forEach((evt) => window.addEventListener(evt, onActivity, { passive: true }));
+    const events: (keyof DocumentEventMap)[] = [
+      "mousemove",
+      "pointermove",
+      "pointerdown",
+      "mousedown",
+      "touchstart",
+      "touchmove",
+      "click",
+      "keydown",
+    ];
+    events.forEach((evt) =>
+      document.addEventListener(evt, onActivity, { capture: true, passive: true })
+    );
 
     return () => {
       clearHideTimer();
-      events.forEach((evt) => window.removeEventListener(evt, onActivity));
+      events.forEach((evt) =>
+        document.removeEventListener(evt, onActivity, { capture: true })
+      );
     };
-  }, [isFullscreen]);
+  }, [isFullscreen, isVideoPaused]);
 
   if (!item) return null;
 
@@ -1130,6 +1313,36 @@ export function TheaterPlayer({
     destroyCinejoyPlayer();
     setEpisodesOpen(false);
     onClose();
+  };
+
+  const effectiveVideoFit: "cover" | "fill" | "contain" = videoFitCustom
+    ? videoFitMode
+    : isFullscreen && isLandscape
+      ? "cover"
+      : "contain";
+
+  const showFsControls =
+    isFullscreen && (isVideoPaused || fsExitVisible || cjLoading || Boolean(cjError));
+
+  const videoFitClass =
+    effectiveVideoFit === "cover"
+      ? "object-cover object-center"
+      : effectiveVideoFit === "fill"
+        ? "object-fill"
+        : "object-contain";
+
+  const videoFitLabel =
+    effectiveVideoFit === "cover"
+      ? t.player.fitCover
+      : effectiveVideoFit === "fill"
+        ? t.player.fitFill
+        : t.player.fitContain;
+
+  const cycleVideoFit = () => {
+    const order: ("cover" | "fill" | "contain")[] = ["cover", "fill", "contain"];
+    const next = order[(order.indexOf(effectiveVideoFit) + 1) % order.length];
+    setVideoFitCustom(true);
+    setVideoFitMode(next);
   };
 
   const handleNextServer = () => {
@@ -1188,7 +1401,10 @@ export function TheaterPlayer({
             <span className="hidden text-[0.8rem] font-semibold sm:inline">{t.backShort}</span>
           </button>
           <div className="min-w-0 flex-1">
-            <div className="font-display truncate text-[0.9rem] font-bold tracking-[-0.02em] text-white sm:text-[1rem]">
+            <div
+              dir="auto"
+              className="font-display truncate text-[0.9rem] font-bold tracking-[-0.02em] text-white sm:text-[1rem]"
+            >
               {item.title}
             </div>
             <div className="truncate text-[0.68rem] text-zinc-400 tabular-nums sm:text-[0.72rem]">
@@ -1262,20 +1478,37 @@ export function TheaterPlayer({
           <TbWatermark />
         </div>
 
-        {/* Compact exit-fullscreen button centered at top — auto-hides after 2s, watermarks stay visible */}
+        {/* Exit-fullscreen + Format controls — fixed above native video compositor, always shown when paused */}
         {isFullscreen && (
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            aria-label={t.player.exitFullscreen}
-            className={`absolute left-1/2 top-3 z-[60] -translate-x-1/2 rounded-full border border-white/25 bg-black/70 px-3.5 py-1.5 text-[0.76rem] font-semibold text-white/90 shadow-lg transition-opacity duration-300 hover:border-[#e50914] hover:bg-[#e50914] hover:text-white ${
-              fsExitVisible
-                ? "cursor-pointer opacity-85 hover:opacity-100"
+          <div
+            className={`theater-fs-controls flex items-center gap-2 transition-opacity duration-200 ${
+              showFsControls
+                ? "pointer-events-auto opacity-100"
                 : "pointer-events-none opacity-0"
             }`}
           >
-            {t.player.exitFullscreen}
-          </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-label={t.player.exitFullscreen}
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/35 bg-black/85 px-4 py-2 text-[0.82rem] font-bold text-white shadow-xl hover:border-[#e50914] hover:bg-[#e50914]"
+            >
+              <Minimize2 className="h-4 w-4 shrink-0" />
+              <span>{t.player.exitFullscreen}</span>
+            </button>
+            {isCinejoy && !cjError && (
+              <button
+                type="button"
+                onClick={cycleVideoFit}
+                aria-label={`${t.player.fitLabel}: ${videoFitLabel}`}
+                title={`${t.player.fitLabel}: ${videoFitLabel}`}
+                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/35 bg-black/85 px-3.5 py-2 text-[0.82rem] font-bold text-white shadow-xl hover:border-emerald-400 hover:bg-emerald-600"
+              >
+                <RectangleHorizontal className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span>{videoFitLabel}</span>
+              </button>
+            )}
+          </div>
         )}
 
         {isCinejoy ? (
@@ -1288,6 +1521,17 @@ export function TheaterPlayer({
               playsInline
               preload="auto"
               poster={item.posterUrl || undefined}
+              onClick={() => {
+                if (isFullscreen) setFsExitVisible(true);
+              }}
+              onPause={() => {
+                setIsVideoPaused(true);
+                if (isFullscreen) setFsExitVisible(true);
+              }}
+              onPlay={() => {
+                setIsVideoPaused(false);
+                if (isFullscreen) setFsExitVisible(true);
+              }}
               onDoubleClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1295,20 +1539,23 @@ export function TheaterPlayer({
               }}
               onTimeUpdate={(e) => {
                 if (!onProgressUpdate) return;
+                const now = Date.now();
+                if (now - lastProgressReportAtRef.current < 8000) return;
                 const v = e.currentTarget;
                 if (v.duration > 0 && v.currentTime >= 0) {
                   const ratio = Math.max(0.06, Math.min(1, v.currentTime / v.duration));
                   receivedRealProgressRef.current = true;
-                  if (Math.abs(ratio - lastReportedRef.current) >= 0.02) {
+                  if (Math.abs(ratio - lastReportedRef.current) >= 0.04) {
                     lastReportedRef.current = ratio;
-                    onProgressUpdate(item, ratio, season, episode);
+                    lastProgressReportAtRef.current = now;
+                    onProgressUpdate(itemRef.current ?? item, ratio, season, episode);
                   }
                 }
               }}
               className={
                 cjError !== null
                   ? "hidden"
-                  : "absolute inset-0 z-10 block h-full w-full bg-black object-contain outline-none"
+                  : `absolute inset-0 z-10 block h-full w-full bg-black ${videoFitClass} outline-none`
               }
             />
             {cjError !== null && (
@@ -1316,7 +1563,10 @@ export function TheaterPlayer({
                 <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e50914]/45 bg-[#e50914]/10 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-[#ff4d57]">
                   <span>{t.player.unavailable}</span>
                 </div>
-                <div className="font-display max-w-[640px] text-[clamp(1.15rem,4.4vw,1.65rem)] font-extrabold leading-tight text-white">
+                <div
+                  dir="auto"
+                  className="font-display max-w-[640px] text-[clamp(1.15rem,4.4vw,1.65rem)] font-extrabold leading-tight text-white"
+                >
                   {item.title}
                   {isTv ? ` — S${pad2(season)} E${pad2(episode)}` : ""}
                 </div>
@@ -1398,12 +1648,12 @@ export function TheaterPlayer({
               type="button"
               aria-label={t.player.episodesDrawerClose}
               onClick={() => setEpisodesOpen(false)}
-              className="flex-1 cursor-pointer border-0 bg-black/60 backdrop-blur-[2px]"
+              className="flex-1 cursor-pointer border-0 bg-black/75"
             />
             <aside
               role="region"
               aria-label={t.player.episodesDrawerAria}
-              className="flex h-full w-[min(370px,88vw)] flex-col border-l border-white/15 bg-[#0d0d12]/96 shadow-[-16px_0_48px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+              className="flex h-full w-[min(370px,88vw)] flex-col border-l border-white/15 bg-[#0d0d12] shadow-[-16px_0_48px_rgba(0,0,0,0.85)]"
             >
               {/* Drawer Header */}
               <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
@@ -1412,7 +1662,7 @@ export function TheaterPlayer({
                     <ListVideo className="h-4 w-4 shrink-0 text-[#e50914]" />
                     <span className="truncate">{t.details.episodes}</span>
                   </div>
-                  <div className="truncate text-[0.72rem] text-zinc-400">
+                  <div dir="auto" className="truncate text-[0.72rem] text-zinc-400">
                     {item.title} · {t.details.season} {season} {t.details.episode} {episode}
                   </div>
                 </div>
@@ -1659,6 +1909,53 @@ export function TheaterPlayer({
                 {cjSubStatus}
               </span>
             )}
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {cjQualityLevels.length > 1 && (
+                <select
+                  value={cjSelectedQuality}
+                  onChange={(e) => {
+                    const nextLevel = Number(e.target.value);
+                    setCjSelectedQuality(nextLevel);
+                    try {
+                      window.localStorage.setItem("tv_badr_quality_v1", String(nextLevel));
+                    } catch {
+                      // ignore
+                    }
+                    const hls = hlsRef.current;
+                    if (hls) {
+                      if (nextLevel === -1) {
+                        hls.autoLevelCapping = -1;
+                        hls.nextLevel = -1;
+                      } else {
+                        hls.autoLevelCapping = nextLevel;
+                        hls.currentLevel = nextLevel;
+                        hls.nextLevel = nextLevel;
+                      }
+                    }
+                  }}
+                  aria-label={t.player.qualityLabel}
+                  title={t.player.qualityLabel}
+                  className="min-h-[32px] shrink-0 cursor-pointer rounded-[7px] border border-white/15 bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-zinc-200 outline-none transition-colors hover:border-emerald-400 focus:border-emerald-400"
+                >
+                  <option value={-1}>{t.player.qualityAuto}</option>
+                  {cjQualityLevels.map((lvl) => (
+                    <option key={lvl.index} value={lvl.index}>
+                      {lvl.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={cycleVideoFit}
+                aria-label={`${t.player.fitLabel}: ${videoFitLabel}`}
+                title={`${t.player.fitLabel}: ${videoFitLabel}`}
+                className="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border border-white/15 bg-[#17171d] px-2.5 py-1 text-[0.74rem] font-semibold text-zinc-200 transition-colors hover:border-emerald-400 hover:text-white"
+              >
+                <RectangleHorizontal className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <span>{videoFitLabel}</span>
+              </button>
+            </div>
           </div>
         ) : isCobalt ? (
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">

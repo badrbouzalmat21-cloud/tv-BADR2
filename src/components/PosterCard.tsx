@@ -17,6 +17,7 @@ export function PosterCard({
   onToggleSave,
   onDownload,
 }: PosterCardProps) {
+  void onDownload;
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
@@ -65,26 +66,13 @@ export function PosterCard({
             onToggleSave(item.id);
           }}
           aria-label={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
-          className={`absolute right-2 top-2 z-10 min-h-[30px] rounded-lg border px-2 py-1 text-[0.7rem] font-semibold backdrop-blur-sm transition-colors ${
+          className={`absolute right-2 top-2 z-10 min-h-[30px] rounded-lg border px-2 py-1 text-[0.7rem] font-semibold transition-colors ${
             isSaved
               ? "border-[#e50914] bg-[#e50914] text-white"
-              : "border-white/20 bg-black/75 text-zinc-100 hover:border-white/40"
+              : "border-white/20 bg-black/80 text-zinc-100 hover:border-white/40"
           }`}
         >
           {isSaved ? "Ajouté" : "+ Liste"}
-        </button>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDownload(item);
-          }}
-          title="Télécharger (Direct / Magnet)"
-          aria-label={`Télécharger ${item.title}`}
-          className="absolute bottom-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-black/75 text-[0.82rem] font-bold text-white backdrop-blur-sm transition-colors hover:border-[#e50914] hover:bg-[#e50914]"
-        >
-          ⬇
         </button>
       </div>
 
