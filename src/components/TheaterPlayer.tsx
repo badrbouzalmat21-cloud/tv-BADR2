@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Hls from "hls.js";
 import {
   ArrowLeft,
-  Download,
   ListVideo,
   Maximize2,
   Minimize2,
@@ -162,6 +161,7 @@ export function TheaterPlayer({
   onClose,
 }: TheaterPlayerProps) {
   void onShieldModeCycle;
+  void onOpenDownload;
   const t = UI_COPY[lang];
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -766,7 +766,7 @@ export function TheaterPlayer({
     }
 
     if (!preAttached) {
-      setCjSubStatus("Sous-titres AR…");
+      setCjSubStatus(t.player.subsLoading);
       setCjSubOptions([]);
       setCjSubIdx(0);
     }
@@ -787,7 +787,7 @@ export function TheaterPlayer({
         if (!group || group.options.length === 0) {
           if (!preAttached) {
             clearCinejoyTrack();
-            setCjSubStatus("Sous-titres AR indisponibles");
+            setCjSubStatus(t.player.subsUnavailable);
           }
           return;
         }
@@ -890,11 +890,11 @@ export function TheaterPlayer({
           return;
         }
         clearCinejoyTrack();
-        setCjSubStatus("Sous-titres AR indisponibles");
+        setCjSubStatus(t.player.subsUnavailable);
       })
       .catch(() => {
         if (isCancelled() || userPickedSubRef.current) return;
-        setCjSubStatus("Sous-titres AR indisponibles");
+        setCjSubStatus(t.player.subsUnavailable);
       });
 
     return () => {
@@ -925,7 +925,7 @@ export function TheaterPlayer({
         return;
       }
 
-      setCjSubStatus(`Chargement ${lang.toUpperCase()} ${nextIdx + 1}/${total}…`);
+      setCjSubStatus(`${t.player.subsChoiceLoading} ${lang.toUpperCase()} ${nextIdx + 1}/${total}…`);
       const isCancelled = () => token !== cjSubTokenRef.current;
       const loaded = await loadCinejoySubtitleWithStats(cand, isCancelled);
       if (isCancelled()) return;
@@ -935,10 +935,10 @@ export function TheaterPlayer({
         const durTag = formatShortDuration(loaded.stats.dialogueLastSec);
         setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1}/${total}${durTag ? ` · ${durTag}` : ""} ✓`);
       } else {
-        setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1} indisponible`);
+        setCjSubStatus(`${lang.toUpperCase()} ${nextIdx + 1} ${t.player.subsChoiceUnavailable}`);
       }
     },
-    [cjSubOptions, cjSubLangResolved, attachCinejoyTrack]
+    [cjSubOptions, cjSubLangResolved, attachCinejoyTrack, t.player.subsChoiceLoading, t.player.subsChoiceUnavailable]
   );
 
   // Reset spinner only when iframe URL/sandbox actually changes
@@ -1132,12 +1132,6 @@ export function TheaterPlayer({
     onClose();
   };
 
-  const handleDownloadClick = () => {
-    exitFs();
-    setEpisodesOpen(false);
-    onOpenDownload(item, season, episode);
-  };
-
   const handleNextServer = () => {
     if (activeProvider === "p1") {
       const idx = FRAME_SERVERS.findIndex((s) => s.id === activeServer);
@@ -1151,14 +1145,14 @@ export function TheaterPlayer({
 
   const activeProviderLabel =
     activeProvider === "p3"
-      ? "Source 1"
+      ? `${t.player.source} 1`
       : activeProvider === "p2"
-        ? "Source 2 · Cobalt"
-        : `Source 3 · ${activeFrameLabel}`;
+        ? `${t.player.source} 2 · Cobalt`
+        : `${t.player.source} 3 · ${activeFrameLabel}`;
 
   const activeMobileLabel =
     activeProvider === "p3"
-      ? "Source 1"
+      ? `${t.player.source} 1`
       : activeProvider === "p1"
         ? activeFrameLabel
         : "Cobalt";
@@ -1173,6 +1167,7 @@ export function TheaterPlayer({
   return (
     <div
       ref={overlayRef}
+      dir="ltr"
       role="dialog"
       aria-modal="true"
       aria-label={t.player.aria}
@@ -1206,7 +1201,7 @@ export function TheaterPlayer({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           {/* Luxury Red "Episodes" Pill Button replacing Season/Episode dropdowns */}
           {isTv && (
             <button
@@ -1214,9 +1209,9 @@ export function TheaterPlayer({
               onClick={() => setEpisodesOpen((prev) => !prev)}
               aria-expanded={episodesOpen}
               aria-label={t.details.episodes}
-              className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#ff4d57]/60 bg-gradient-to-b from-[#f01925] to-[#b5060f] px-3 py-1.5 text-[0.78rem] font-bold tracking-[-0.01em] text-white shadow-[0_6px_22px_rgba(229,9,20,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-all duration-150 hover:from-[#ff2532] hover:to-[#c90812] active:scale-[0.97] sm:gap-2 sm:px-5 sm:text-[0.86rem]"
+              className="inline-flex min-h-[42px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#ff4d57]/60 bg-gradient-to-b from-[#f01925] to-[#b5060f] px-3.5 py-2 text-[0.8rem] font-bold tracking-[-0.01em] text-white shadow-[0_6px_22px_rgba(229,9,20,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-transform duration-150 hover:from-[#ff2532] hover:to-[#c90812] active:scale-[0.97] sm:min-h-[44px] sm:gap-2 sm:px-5 sm:text-[0.88rem]"
             >
-              <ListVideo className="h-4 w-4 shrink-0 stroke-[2.2]" />
+              <ListVideo className="h-[18px] w-[18px] shrink-0 stroke-[2.2]" />
               <span>{t.details.episodes}</span>
             </button>
           )}
@@ -1225,35 +1220,32 @@ export function TheaterPlayer({
             <button
               type="button"
               onClick={handleNextServer}
-              className="hidden min-h-[36px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:inline-flex"
+              className="hidden min-h-[42px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#30303b] bg-[#17171d] px-3.5 py-1.5 text-[0.8rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:inline-flex"
             >
-              <SkipForward className="h-3.5 w-3.5 shrink-0" />
+              <SkipForward className="h-4 w-4 shrink-0" />
               <span>{t.player.nextServer}</span>
             </button>
           )}
 
+          {/* Large prominent Fullscreen / Zoom In–Out button */}
           <button
             type="button"
-            onClick={handleDownloadClick}
-            aria-label={t.download}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[7px] sm:border-[#30303b] sm:bg-[#17171d] sm:px-2.5 sm:text-[0.78rem] sm:font-semibold"
-          >
-            <Download className="h-4 w-4 shrink-0" />
-            <span className="hidden sm:inline">{t.download}</span>
-          </button>
-
-          <button
-            type="button"
+            disabled={isCinejoy && Boolean(cjError)}
             onClick={toggleFullscreen}
             aria-label={isFullscreen ? t.player.exitFullscreen : t.player.fullscreen}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-zinc-500 sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[7px] sm:border-[#30303b] sm:bg-[#17171d] sm:px-2.5 sm:text-[0.78rem] sm:font-semibold"
+            title={isFullscreen ? t.player.exitFullscreen : t.player.fullscreen}
+            className={`inline-flex min-h-[42px] shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-[0.82rem] font-extrabold tracking-[-0.01em] text-white transition-transform duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[44px] sm:px-6 sm:text-[0.9rem] ${
+              isFullscreen
+                ? "border-[#ff5a63]/80 bg-gradient-to-b from-[#e50914] to-[#9e060e] shadow-[0_6px_22px_rgba(229,9,20,0.45),inset_0_1px_0_rgba(255,255,255,0.28)]"
+                : "border-white/35 bg-gradient-to-b from-[#2b2b36] to-[#14141b] shadow-[0_6px_20px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.22)] hover:border-white/70 hover:from-[#363644] hover:to-[#1b1b24]"
+            }`}
           >
             {isFullscreen ? (
-              <Minimize2 className="h-4 w-4 shrink-0" />
+              <Minimize2 className="h-[18px] w-[18px] shrink-0 stroke-[2.5] sm:h-[20px] sm:w-[20px]" />
             ) : (
-              <Maximize2 className="h-4 w-4 shrink-0" />
+              <Maximize2 className="h-[18px] w-[18px] shrink-0 stroke-[2.5] sm:h-[20px] sm:w-[20px]" />
             )}
-            <span className="hidden sm:inline">{isFullscreen ? t.player.exitShort : t.player.fullscreen}</span>
+            <span>{isFullscreen ? t.player.exitShort : t.player.fullscreen}</span>
           </button>
         </div>
       </div>
@@ -1404,13 +1396,13 @@ export function TheaterPlayer({
           <div className="absolute inset-0 z-30 flex justify-end">
             <button
               type="button"
-              aria-label="Fermer la liste des épisodes"
+              aria-label={t.player.episodesDrawerClose}
               onClick={() => setEpisodesOpen(false)}
               className="flex-1 cursor-pointer border-0 bg-black/60 backdrop-blur-[2px]"
             />
             <aside
               role="region"
-              aria-label="Sélecteur de saisons et épisodes"
+              aria-label={t.player.episodesDrawerAria}
               className="flex h-full w-[min(370px,88vw)] flex-col border-l border-white/15 bg-[#0d0d12]/96 shadow-[-16px_0_48px_rgba(0,0,0,0.85)] backdrop-blur-xl"
             >
               {/* Drawer Header */}
@@ -1418,16 +1410,16 @@ export function TheaterPlayer({
                 <div className="min-w-0">
                   <div className="font-display flex items-center gap-2 text-[0.98rem] font-extrabold text-white">
                     <ListVideo className="h-4 w-4 shrink-0 text-[#e50914]" />
-                    <span className="truncate">Episodes</span>
+                    <span className="truncate">{t.details.episodes}</span>
                   </div>
                   <div className="truncate text-[0.72rem] text-zinc-400">
-                    {item.title} · Saison {season} Épisode {episode}
+                    {item.title} · {t.details.season} {season} {t.details.episode} {episode}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setEpisodesOpen(false)}
-                  aria-label="Fermer"
+                  aria-label={t.player.close}
                   className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 transition-colors hover:border-[#e50914] hover:bg-[#e50914] hover:text-white"
                 >
                   <X className="h-4 w-4" />
@@ -1450,7 +1442,7 @@ export function TheaterPlayer({
                           : "border-white/12 bg-[#16161e] text-zinc-300 hover:border-white/30 hover:text-white"
                       }`}
                     >
-                      Saison {sNum} ({epCount})
+                      {t.details.season} {sNum} ({epCount})
                     </button>
                   );
                 })}
@@ -1495,21 +1487,21 @@ export function TheaterPlayer({
                           </span>
                           <div className="min-w-0">
                             <div className="truncate text-[0.84rem] font-bold">
-                              Épisode {ep}
+                              {t.details.episode} {ep}
                             </div>
                             <div className="text-[0.69rem] text-zinc-400 tabular-nums">
                               {isPlaying
-                                ? "En cours"
+                                ? t.player.playing
                                 : epPct > 0
-                                  ? `Vu ${epPct}%`
-                                  : `Saison ${safeDrawerSeason}`}
+                                  ? `${t.player.watched} ${epPct}%`
+                                  : `${t.details.season} ${safeDrawerSeason}`}
                             </div>
                           </div>
                         </div>
 
                         {isPlaying && (
                           <span className="shrink-0 rounded-full bg-[#e50914] px-2 py-0.5 text-[0.64rem] font-bold uppercase tracking-[0.04em] text-white">
-                            Actif
+                            {t.player.active}
                           </span>
                         )}
 
@@ -1628,8 +1620,8 @@ export function TheaterPlayer({
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/45 bg-emerald-950/50 px-2.5 py-1 text-[0.72rem] font-semibold text-emerald-300 sm:gap-1.5 sm:text-[0.76rem]"
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            <span className="sm:hidden">Anti-pub</span>
-            <span className="hidden sm:inline">Anti-pub ON · Strict</span>
+            <span className="sm:hidden">{t.player.adBlockShort}</span>
+            <span className="hidden sm:inline">{t.player.adBlockStrict}</span>
             {blockedCount > 0 && (
               <span className="rounded bg-black/45 px-1.5 py-0.5 text-[0.66rem] tabular-nums text-emerald-200">
                 {blockedCount}

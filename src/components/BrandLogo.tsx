@@ -58,7 +58,7 @@ export function BrandLogo({
         shapeRendering="geometricPrecision"
         textRendering="geometricPrecision"
         className="pointer-events-none block w-auto select-none"
-        style={{ background: "transparent", height: "clamp(22px, 3.1vmin, 38px)" }}
+        style={{ background: "transparent", height: "clamp(22px, 3.1vmin, 38px)", direction: "ltr" }}
       >
         <g opacity="0.82">
           <text
@@ -130,12 +130,17 @@ export function BrandLogo({
   }
 
   if (compact) {
-    return <span className="inline-flex flex-col items-center leading-none">{inner}</span>;
+    return (
+      <span dir="ltr" className="inline-flex flex-col items-center leading-none">
+        {inner}
+      </span>
+    );
   }
 
   return (
     <button
       type="button"
+      dir="ltr"
       onClick={onClick}
       className="inline-flex shrink-0 cursor-pointer flex-col items-center whitespace-nowrap border-0 bg-transparent py-1 leading-none transition-opacity hover:opacity-85"
       aria-label="Accueil TV-BADR"

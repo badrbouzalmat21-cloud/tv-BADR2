@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { UI_COPY, type AppLang } from "../utils/i18n";
 
 interface IntroSplashProps {
+  lang?: AppLang;
   onDone: () => void;
 }
 
@@ -20,7 +22,8 @@ type WebkitWindow = Window & {
   webkitAudioContext?: typeof AudioContext;
 };
 
-export function IntroSplash({ onDone }: IntroSplashProps) {
+export function IntroSplash({ lang = "fr", onDone }: IntroSplashProps) {
+  const introText = UI_COPY[lang].intro;
   const [phase, setPhase] = useState<"zoom" | "reveal" | "final" | "exit">("zoom");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -194,7 +197,7 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
   return (
     <div
       role="dialog"
-      aria-label="Introduction TV-BADR"
+      aria-label={introText.aria}
       onClick={phase === "zoom" ? () => launchReveal(true) : undefined}
       style={{ touchAction: "manipulation" }}
       className={`intro-fast-overlay fixed inset-0 z-[12000] flex items-center justify-center overflow-hidden bg-[#030203] ${
@@ -241,7 +244,7 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
           <span className="intro-final-play" aria-hidden="true" />
           <span>BADR</span>
         </div>
-        <div className="intro-final-subtitle">FILM &amp; STREAMING</div>
+        <div className="intro-final-subtitle">{introText.subtitle}</div>
         <div className="intro-final-line" />
       </div>
 
@@ -249,13 +252,13 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
       {phase === "zoom" && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[max(1.85rem,env(safe-area-inset-bottom))] z-[4] flex flex-col items-center px-4 text-center select-none">
           <div className="font-display text-[clamp(0.76rem,1.45vw,1.02rem)] font-bold uppercase tracking-[0.26em] text-zinc-100/95">
-            TV-BADR <span className="mx-1.5 text-zinc-400">·</span> FILM &amp; STREAMING
+            TV-BADR <span className="mx-1.5 text-zinc-400">·</span> {introText.subtitle}
           </div>
           <div className="mt-2 h-[1px] w-[min(300px,58vw)] bg-gradient-to-r from-transparent via-[#e50914]/60 to-transparent" />
         </div>
       )}
 
-      {/* Minimal hairline PASSER button */}
+      {/* Minimal hairline skip button */}
       {phase !== "exit" && (
         <button
           type="button"
@@ -265,7 +268,7 @@ export function IntroSplash({ onDone }: IntroSplashProps) {
           }}
           className="absolute right-[max(1.15rem,env(safe-area-inset-right))] top-[max(1.15rem,env(safe-area-inset-top))] z-[5] cursor-pointer rounded-[3px] border border-white/25 bg-[#0e0a0b]/60 px-3.5 py-1 text-[0.7rem] font-medium uppercase tracking-[0.18em] text-zinc-200 transition-colors hover:border-[#e50914]/75 hover:bg-[#e50914]/85 hover:text-white"
         >
-          Passer
+          {introText.skip}
         </button>
       )}
     </div>

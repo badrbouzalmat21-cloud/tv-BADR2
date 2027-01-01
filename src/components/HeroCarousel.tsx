@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Download, Info, Play, Plus } from "lucide-react";
+import { Check, Info, Play, Plus } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
 import { translateGenre, UI_COPY, type AppLang } from "../utils/i18n";
@@ -27,6 +27,7 @@ export function HeroCarousel({
   onDownload,
   onToggleSave,
 }: HeroCarouselProps) {
+  void onDownload;
   const t = UI_COPY[lang];
   const [heroIdx, setHeroIdx] = useState(0);
   const [hovered, setHovered] = useState(false);
@@ -176,12 +177,18 @@ export function HeroCarousel({
             )}
           </div>
 
-          <h1 className="font-display m-0 text-balance text-[clamp(1.75rem,7.2vw,3.3rem)] font-black leading-[1.04] tracking-[-0.03em] text-white drop-shadow-[0_3px_16px_rgba(0,0,0,0.85)]">
+          <h1
+            dir="auto"
+            className="font-display m-0 text-balance text-[clamp(1.75rem,7.2vw,3.3rem)] font-black leading-[1.04] tracking-[-0.03em] text-white drop-shadow-[0_3px_16px_rgba(0,0,0,0.85)]"
+          >
             {item.title}
           </h1>
 
           {item.synopsis && (
-            <p className="mt-2.5 line-clamp-2 max-w-[54ch] text-[0.84rem] leading-relaxed text-zinc-100/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:mt-3 sm:line-clamp-3 sm:text-[0.96rem]">
+            <p
+              dir="auto"
+              className="mt-2.5 line-clamp-2 max-w-[54ch] text-[0.84rem] leading-relaxed text-zinc-100/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:mt-3 sm:line-clamp-3 sm:text-[0.96rem]"
+            >
               {item.synopsis}
             </p>
           )}
@@ -218,15 +225,6 @@ export function HeroCarousel({
               {isSaved ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
               <span className="text-[9px] font-medium leading-none">{t.listShort}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onDownload(item)}
-              aria-label={t.download}
-              className="flex h-11 w-12 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-white/15 bg-black/70 text-zinc-100 active:bg-white/15"
-            >
-              <Download className="h-4 w-4" />
-              <span className="text-[9px] font-medium leading-none">{t.dlShort}</span>
-            </button>
           </div>
 
           {/* Desktop action row */}
@@ -246,14 +244,6 @@ export function HeroCarousel({
             >
               <Info className="h-4 w-4 shrink-0" />
               <span>{t.moreInfo}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onDownload(item)}
-              className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/25 bg-[#17171d]/90 px-4 py-2 text-[0.86rem] font-semibold text-white transition-colors hover:border-white/50"
-            >
-              <Download className="h-4 w-4 shrink-0" />
-              <span>{t.download}</span>
             </button>
             <button
               type="button"

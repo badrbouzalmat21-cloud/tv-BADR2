@@ -17,6 +17,8 @@ interface ContentRowProps {
   onToggleSave: (id: string) => void;
   onDownload: (item: CatalogItem) => void;
   onSeeAll?: () => void;
+  onHoverEnter?: (item: CatalogItem, rect: DOMRect) => void;
+  onHoverLeave?: () => void;
 }
 
 const TOTAL_DASHES = 4;
@@ -34,6 +36,8 @@ export const ContentRow = memo(function ContentRow({
   onToggleSave,
   onDownload,
   onSeeAll,
+  onHoverEnter,
+  onHoverLeave,
 }: ContentRowProps) {
   const t = UI_COPY[lang];
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -177,6 +181,8 @@ export const ContentRow = memo(function ContentRow({
                 onInfo={onInfo}
                 onToggleSave={onToggleSave}
                 onDownload={onDownload}
+                onHoverEnter={onHoverEnter}
+                onHoverLeave={onHoverLeave}
                 className="w-[70vw] shrink-0 snap-start sm:w-[44vw] md:w-[30vw] lg:w-[23.5%] xl:w-[19%]"
               />
             );

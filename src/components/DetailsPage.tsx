@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Download, Play, Plus, Check, Users } from "lucide-react";
+import { ArrowLeft, Play, Plus, Check, Users } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
 import { translateGenre, UI_COPY, type AppLang } from "../utils/i18n";
@@ -107,11 +107,11 @@ export function DetailsPage({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Informations sur ${item.title}`}
+      aria-label={`${t.details.ariaPrefix} ${item.title}`}
       className="fixed inset-0 z-[9500] overflow-y-auto bg-[#0b0b0e] text-white"
     >
       {/* Top sticky navigation bar */}
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0b0b0e]/95 px-4 py-3">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0b0b0e] px-4 py-3">
         <button
           type="button"
           onClick={onClose}
@@ -184,7 +184,7 @@ export function DetailsPage({
               {hdPoster && !posterFailed && (
                 <img
                   src={hdPoster}
-                  alt={`Affiche de ${item.title}`}
+                  alt={`${t.details.posterAltPrefix} ${item.title}`}
                   referrerPolicy="no-referrer"
                   onError={() => setPosterFailed(true)}
                   className="h-full w-full object-cover object-center"
@@ -208,7 +208,11 @@ export function DetailsPage({
               <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200">
                 {translateGenre(item.genre, lang)}
               </span>
-              {(item.runtime || richMeta?.runtime) && (
+              {(item.runtime || richMeta?.runtime) &&
+                !(
+                  isTv &&
+                  /saison|season/i.test(item.runtime || richMeta?.runtime || "")
+                ) && (
                 <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
                   {item.runtime || richMeta?.runtime}
                 </span>
@@ -225,18 +229,27 @@ export function DetailsPage({
               )}
             </div>
 
-            <h1 className="font-display m-0 text-[clamp(1.85rem,4.5vw,3.1rem)] font-black leading-[1.06] tracking-[-0.03em] text-white">
+            <h1
+              dir="auto"
+              className="font-display m-0 text-[clamp(1.85rem,4.5vw,3.1rem)] font-black leading-[1.06] tracking-[-0.03em] text-white"
+            >
               {item.title}
             </h1>
 
             {item.tagline && (
-              <p className="mt-2 text-[0.95rem] font-medium italic text-zinc-300/90">
+              <p
+                dir="auto"
+                className="mt-2 text-[0.95rem] font-medium italic text-zinc-300/90"
+              >
                 &laquo;&nbsp;{item.tagline}&nbsp;&raquo;
               </p>
             )}
 
             {displaySynopsis ? (
-              <p className="mt-4 max-w-[66ch] text-[0.92rem] leading-relaxed text-zinc-200 sm:text-[0.98rem]">
+              <p
+                dir="auto"
+                className="mt-4 max-w-[66ch] text-[0.92rem] leading-relaxed text-zinc-200 sm:text-[0.98rem]"
+              >
                 {displaySynopsis}
               </p>
             ) : metaLoading ? (
@@ -281,7 +294,7 @@ export function DetailsPage({
                         key={actor}
                         type="button"
                         onClick={() => onSearchActor(actor)}
-                        title={`Rechercher les films et séries de ${actor}`}
+                        title={`${t.details.searchActorTitle} ${actor}`}
                         className="cursor-pointer rounded-md border border-white/15 bg-black/55 px-2.5 py-1 text-[0.76rem] font-semibold text-zinc-100 transition-colors hover:border-[#e50914] hover:bg-[#e50914]/20 hover:text-white"
                       >
                         {actor}
@@ -299,27 +312,19 @@ export function DetailsPage({
               </div>
             )}
 
-            <div className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+            <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:mt-6">
               <button
                 type="button"
                 onClick={() => onPlay(item, isTv ? selectedSeason : 1, 1)}
-                className="col-span-2 inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.9rem] font-bold text-white shadow-lg shadow-black/50 transition-colors hover:bg-[#c90812] sm:col-span-1 sm:text-[0.92rem]"
+                className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.9rem] font-bold text-white shadow-lg shadow-black/50 transition-colors hover:bg-[#c90812] sm:flex-none sm:text-[0.92rem]"
               >
                 <Play className="h-4 w-4 shrink-0 fill-current" />
                 <span>{isTv ? `${t.watch} S${selectedSeason} E1` : t.watch}</span>
               </button>
               <button
                 type="button"
-                onClick={() => onDownload(item, isTv ? selectedSeason : 1, 1)}
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/25 bg-[#17171f] px-3 py-2 text-[0.84rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:gap-2 sm:px-4 sm:text-[0.88rem]"
-              >
-                <Download className="h-4 w-4 shrink-0" />
-                <span>{t.download}</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => onToggleSave(item.id)}
-                className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-[0.84rem] font-semibold transition-colors sm:px-4 sm:text-[0.88rem] ${
+                className={`inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-4 py-2 text-[0.84rem] font-semibold transition-colors sm:flex-none sm:text-[0.88rem] ${
                   isSaved
                     ? "border-[#e50914] bg-[#e50914]/20 text-white"
                     : "border-white/25 bg-black/50 text-zinc-100 hover:border-white/50"
@@ -382,15 +387,6 @@ export function DetailsPage({
                   >
                     <Play className="h-3.5 w-3.5 shrink-0 fill-[#e50914] text-[#e50914]" />
                     <span className="truncate">{t.details.episode} {ep}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDownload(item, selectedSeason, ep)}
-                    title={`${t.download} S${selectedSeason} E${ep}`}
-                    aria-label={`${t.download} S${selectedSeason} E${ep}`}
-                    className="cursor-pointer rounded border border-white/15 bg-black/50 px-1.5 py-0.5 text-[0.7rem] text-zinc-300 hover:border-[#e50914] hover:text-white"
-                  >
-                    ⬇
                   </button>
                   {epPct > 0 && (
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/15">

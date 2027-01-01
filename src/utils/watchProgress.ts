@@ -1,4 +1,5 @@
 export const WATCH_PROGRESS_KEY = "tv_badr_watch_progress_v1";
+export const USER_PROFILE_KEY = "tv_badr_profile_v1";
 
 export interface WatchProgressEntry {
   id: string;
@@ -13,6 +14,47 @@ export interface WatchProgressEntry {
 }
 
 export type WatchProgressMap = Record<string, WatchProgressEntry>;
+
+export interface UserProfilePrefs {
+  name: string;
+  accentColor: string;
+}
+
+export const PROFILE_ACCENT_OPTIONS = [
+  "#e50914",
+  "#2563eb",
+  "#059669",
+  "#d97706",
+  "#9333ea",
+  "#0891b2",
+];
+
+export function loadUserProfile(): UserProfilePrefs {
+  try {
+    const raw = window.localStorage.getItem(USER_PROFILE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<UserProfilePrefs>;
+      return {
+        name: typeof parsed.name === "string" ? parsed.name.slice(0, 32) : "",
+        accentColor:
+          typeof parsed.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(parsed.accentColor)
+            ? parsed.accentColor
+            : "#e50914",
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { name: "", accentColor: "#e50914" };
+}
+
+export function saveUserProfile(prefs: UserProfilePrefs): void {
+  try {
+    window.localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore
+  }
+}
 
 export function makeProgressKey(type: "movie" | "tv", id: string): string {
   return `${type}:${id}`;
@@ -35,6 +77,24 @@ export function saveWatchProgress(map: WatchProgressMap): void {
   } catch {
     // ignore storage quota errors
   }
+}
+
+export function removeWatchProgressEntry(
+  currentMap: WatchProgressMap,
+  type: "movie" | "tv",
+  id: string
+): WatchProgressMap {
+  const key = makeProgressKey(type, id);
+  if (!(key in currentMap)) return currentMap;
+  const next = { ...currentMap };
+  delete next[key];
+  saveWatchProgress(next);
+  return next;
+}
+
+export function clearAllWatchProgress(): WatchProgressMap {
+  saveWatchProgress({});
+  return {};
 }
 
 export function parseRuntimeMinutes(runtime: string | undefined, type: "movie" | "tv"): number {

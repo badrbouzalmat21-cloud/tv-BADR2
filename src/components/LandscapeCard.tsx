@@ -18,6 +18,8 @@ interface LandscapeCardProps {
   onInfo: (item: CatalogItem) => void;
   onToggleSave: (id: string) => void;
   onDownload: (item: CatalogItem) => void;
+  onHoverEnter?: (item: CatalogItem, rect: DOMRect) => void;
+  onHoverLeave?: () => void;
 }
 
 export const LandscapeCard = memo(function LandscapeCard({
@@ -33,8 +35,11 @@ export const LandscapeCard = memo(function LandscapeCard({
   onInfo,
   onToggleSave,
   onDownload,
+  onHoverEnter,
+  onHoverLeave,
 }: LandscapeCardProps) {
   void isRecent;
+  void onDownload;
   const t = UI_COPY[lang];
   const [imgFailed, setImgFailed] = useState(false);
   const hasPoster = Boolean(item.posterUrl && !imgFailed);
@@ -57,13 +62,21 @@ export const LandscapeCard = memo(function LandscapeCard({
       role="button"
       tabIndex={0}
       onClick={() => onPlay(item, resumeSeason, resumeEpisode)}
+      onMouseEnter={
+        onHoverEnter
+          ? (e) => {
+              onHoverEnter(item, e.currentTarget.getBoundingClientRect());
+            }
+          : undefined
+      }
+      onMouseLeave={onHoverLeave}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onPlay(item, resumeSeason, resumeEpisode);
         }
       }}
-      className={`catalog-card group relative aspect-[16/9] cursor-pointer overflow-hidden rounded-[8px] border border-white/[0.08] bg-[#121216] transition-[transform,border-color] duration-150 hover:z-20 hover:scale-[1.03] hover:border-white/35 ${className}`}
+      className={`catalog-card group relative aspect-[16/9] cursor-pointer overflow-hidden rounded-[8px] border border-white/[0.08] bg-[#121216] transition-[transform,border-color,box-shadow] duration-200 hover:z-20 hover:scale-[1.03] hover:border-white/35 hover:shadow-[0_14px_32px_rgba(0,0,0,0.7)] ${className}`}
     >
       {/* Lightweight ambient gradient base (replaces heavy per-card blur-md duplicate <img>) */}
       <div
@@ -142,23 +155,15 @@ export const LandscapeCard = memo(function LandscapeCard({
         >
           {isSaved ? "✓" : "+"}
         </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDownload(item);
-          }}
-          aria-label={`${t.download} ${item.title}`}
-          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-white/25 bg-black/80 text-[0.72rem] font-bold text-white"
-        >
-          ⬇
-        </button>
       </div>
 
       {/* Default title & metadata overlay */}
       <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end p-2.5 pr-3 pb-3 transition-opacity duration-150 sm:p-3 sm:pb-3.5 sm:group-hover:opacity-0">
         <div className="max-w-[74%]">
-          <h3 className="font-display m-0 line-clamp-2 text-[0.88rem] font-bold leading-[1.12] tracking-[-0.02em] text-white sm:text-[1rem]">
+          <h3
+            dir="auto"
+            className="font-display m-0 line-clamp-2 text-[0.88rem] font-bold leading-[1.12] tracking-[-0.02em] text-white sm:text-[1rem]"
+          >
             {item.title}
           </h3>
           <div className="mt-1 flex items-center gap-1.5 text-[0.68rem] font-medium tracking-[0.01em] text-zinc-200/90 tabular-nums">
@@ -190,11 +195,15 @@ export const LandscapeCard = memo(function LandscapeCard({
         </div>
       )}
 
-      {/* Rich Desktop Hover Info Overlay (no backdrop-blur for smooth scrolling) */}
+      {/* Rich Desktop Hover Info Overlay (only shown inline when no floating HoverPreviewCard is provided) */}
+      {!onHoverEnter && (
       <div className="pointer-events-none absolute inset-0 z-20 hidden flex-col justify-between bg-[#0a0a0f]/95 p-2.5 opacity-0 transition-opacity duration-150 sm:flex sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
         <div className="min-h-0">
           <div className="flex items-start justify-between gap-1.5">
-            <h3 className="font-display m-0 line-clamp-1 text-[0.9rem] font-extrabold leading-tight tracking-[-0.02em] text-white">
+            <h3
+              dir="auto"
+              className="font-display m-0 line-clamp-1 text-[0.9rem] font-extrabold leading-tight tracking-[-0.02em] text-white"
+            >
               {item.title}
             </h3>
             <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[0.64rem] font-bold text-amber-300 tabular-nums">
@@ -223,15 +232,16 @@ export const LandscapeCard = memo(function LandscapeCard({
           </div>
 
           {item.synopsis && (
-            <p className="mt-1.5 line-clamp-2 text-[0.66rem] leading-[1.32] text-zinc-300/95">
+            <p
+              dir="auto"
+              className="mt-1.5 line-clamp-2 text-[0.66rem] leading-[1.32] text-zinc-300/95"
+            >
               {item.synopsis}
             </p>
           )}
           {item.cast && item.cast.length > 0 && (
             <p className="mt-1 truncate text-[0.6rem] text-zinc-400">
-              <span className="font-semibold text-zinc-300">
-                {lang === "en" ? "Cast:" : "Avec :"}
-              </span>{" "}
+              <span className="font-semibold text-zinc-300">{t.castLabel}</span>{" "}
               {item.cast.slice(0, 2).join(", ")}
             </p>
           )}
@@ -276,20 +286,9 @@ export const LandscapeCard = memo(function LandscapeCard({
           >
             {isSaved ? "✓" : "+"}
           </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDownload(item);
-            }}
-            aria-label={`${t.download} ${item.title}`}
-            title={t.download}
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-white/25 bg-black/60 text-[0.7rem] font-bold text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914]"
-          >
-            ⬇
-          </button>
         </div>
       </div>
+      )}
     </article>
   );
 });

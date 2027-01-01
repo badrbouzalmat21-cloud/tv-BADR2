@@ -91,6 +91,29 @@
   contain-intrinsic-size: 260px;
 }
 
+@keyframes hoverPreviewZoomIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.hover-preview-card {
+  animation: hoverPreviewZoomIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hover-preview-card {
+    animation: none !important;
+  }
+}
+
 .theater-overlay.is-fullscreen .theater-top,
 .theater-overlay.is-fullscreen .theater-bottom,
 .theater-overlay:fullscreen .theater-top,

@@ -536,7 +536,7 @@ export function PlatformHeaderBar({
   return (
     <div
       role="tablist"
-      aria-label="Streaming platforms"
+      aria-label={t.allPlatforms}
       className="hidden shrink-0 items-center gap-1.5 lg:flex"
     >
       {PLATFORMS.map((p) => {
@@ -749,7 +749,7 @@ export function PlatformMobileBar({
       <div
         ref={scrollerRef}
         role="tablist"
-        aria-label="Streaming platforms"
+        aria-label={t.allPlatforms}
         onScroll={handleScroll}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

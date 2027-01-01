@@ -21,10 +21,13 @@ import {
   type DetectedLangBadge,
 } from "../utils/arabicSubs";
 
+import { UI_COPY, type AppLang } from "../utils/i18n";
+
 interface DownloadSheetProps {
   item: CatalogItem | null;
   initialSeason: number;
   initialEpisode: number;
+  lang?: AppLang;
   onClose: () => void;
 }
 
@@ -70,8 +73,10 @@ export function DownloadSheet({
   item,
   initialSeason,
   initialEpisode,
+  lang = "fr",
   onClose,
 }: DownloadSheetProps) {
+  const dl = UI_COPY[lang].downloadSheet;
   const [tab, setTab] = useState<"direct" | "magnet" | "subs">("direct");
   const [season, setSeason] = useState(initialSeason || 1);
   const [episode, setEpisode] = useState(initialEpisode || 1);
@@ -303,16 +308,12 @@ export function DownloadSheet({
     void copyToClipboard(magnet).then((ok) => {
       if (ok) {
         setCopiedId(id);
-        setMagnetNotice(
-          "Lien Magnet copié ! Si aucune app ne s'ouvre, collez-le dans qBittorrent, Flud, LibreTorrent ou Stremio."
-        );
+        setMagnetNotice(dl.magnetCopied);
         window.setTimeout(() => {
           setCopiedId((prev) => (prev === id ? null : prev));
         }, 2200);
       } else {
-        setMagnetNotice(
-          "Si le lien ne s'ouvre pas, utilisez Copier puis collez-le dans qBittorrent, Flud ou Stremio."
-        );
+        setMagnetNotice(dl.magnetFallback);
       }
     });
   };
@@ -321,31 +322,31 @@ export function DownloadSheet({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Téléchargements"
+      aria-label={dl.aria}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/82 backdrop-blur-[6px]"
+      className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/82"
     >
       <div className="flex max-h-[88dvh] w-[min(700px,100%)] flex-col overflow-hidden rounded-t-[18px] border border-[#262632] bg-[#101015] shadow-[0_-18px_50px_rgba(0,0,0,0.6)]">
         {/* Head */}
         <div className="flex items-start justify-between gap-2.5 px-4 pb-2 pt-3.5">
           <div className="min-w-0">
             <div className="text-[1rem] font-extrabold leading-tight text-white">
-              Télécharger · {item.title}
+              {dl.title} · {item.title}
             </div>
             <div className="mt-1 text-[0.75rem] text-zinc-400">
               {tab === "direct"
-                ? `Liens directs${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""} — les langues détectées s'affichent sous chaque lien`
+                ? `${dl.directDesc}${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""}`
                 : tab === "magnet"
-                  ? `Sources Magnet (Torrentio · Comet)${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""}`
-                  : `Sous-titres العربية (.srt UTF-8)${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""} — téléchargement direct 0 pub`}
+                  ? `${dl.magnetDesc}${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""}`
+                  : `${dl.subsDesc}${isTv ? ` · S${pad2(season)} E${pad2(safeEpisode)}` : ""}`}
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
+            aria-label={dl.close}
             className="min-h-[34px] shrink-0 cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-2.5 text-sm font-bold text-white transition-colors hover:border-zinc-500"
           >
             ✕
@@ -357,7 +358,7 @@ export function DownloadSheet({
           <div className="flex flex-wrap gap-2 px-4 pb-2.5 pt-1">
             <select
               value={season}
-              aria-label="Saison"
+              aria-label={dl.season}
               onChange={(e) => {
                 setSeason(Number(e.target.value) || 1);
                 setEpisode(1);
@@ -366,19 +367,19 @@ export function DownloadSheet({
             >
               {counts.map((epCount, idx) => (
                 <option key={idx + 1} value={idx + 1}>
-                  Saison {idx + 1} ({epCount} ép.)
+                  {dl.season} {idx + 1} ({epCount} {dl.epShort})
                 </option>
               ))}
             </select>
             <select
               value={safeEpisode}
-              aria-label="Épisode"
+              aria-label={dl.episode}
               onChange={(e) => setEpisode(Number(e.target.value) || 1)}
               className="min-h-[36px] flex-1 cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-2.5 text-[0.8rem] text-white outline-none"
             >
               {Array.from({ length: maxEp }, (_, idx) => idx + 1).map((ep) => (
                 <option key={ep} value={ep}>
-                  Épisode {ep}
+                  {dl.episode} {ep}
                 </option>
               ))}
             </select>
@@ -396,7 +397,7 @@ export function DownloadSheet({
                 : "border-[#30303b] bg-[#17171d] text-zinc-300 hover:border-zinc-500"
             }`}
           >
-            ⬇ Direct
+            ⬇ {dl.tabDirect}
           </button>
           <button
             type="button"
@@ -407,7 +408,7 @@ export function DownloadSheet({
                 : "border-[#30303b] bg-[#17171d] text-zinc-300 hover:border-zinc-500"
             }`}
           >
-            🧲 Magnet
+            🧲 {dl.tabMagnet}
           </button>
           <button
             type="button"
@@ -418,7 +419,7 @@ export function DownloadSheet({
                 : "border-emerald-600/50 bg-emerald-950/40 text-emerald-300 hover:border-emerald-400"
             }`}
           >
-            العربية · SRT
+            {dl.tabSubs}
           </button>
         </div>
 
@@ -426,21 +427,21 @@ export function DownloadSheet({
         <div className="flex-1 overflow-y-auto overscroll-contain px-3 pb-[18px] pt-2.5">
           {dlLoading && (
             <p className="px-1 py-3 text-[0.82rem] text-zinc-400">
-              Chargement des liens…
+              {dl.loadingLinks}
             </p>
           )}
 
           {!dlLoading && dlError && (
             <div className="space-y-3 px-1 py-2">
               <p className="text-[0.82rem] text-zinc-400">
-                Impossible de charger les liens directs ({dlError}).
+                {dl.loadError} ({dlError}).
               </p>
               <button
                 type="button"
                 onClick={() => void loadPack()}
                 className="min-h-[36px] cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-3.5 text-[0.8rem] font-semibold text-white hover:border-[#e50914]"
               >
-                ↻ Réessayer
+                ↻ {dl.retry}
               </button>
             </div>
           )}
@@ -449,38 +450,32 @@ export function DownloadSheet({
           {!dlLoading && !dlError && dlPack && tab === "direct" && (
             <>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-emerald-700/40 bg-emerald-950/30 px-3 py-2 text-[0.73rem] text-emerald-200">
-                <span className="leading-snug">
-                  Les liens directs ne précisent pas l&apos;arabe dans leur nom — téléchargez la vidéo ici puis ajoutez le fichier{" "}
-                  <strong className="text-white">.srt العربية</strong> (VLC / MX Player / Nova).
-                </span>
+                <span className="leading-snug">{dl.directTip}</span>
                 <button
                   type="button"
                   onClick={() => setTab("subs")}
                   className="shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-emerald-500/60 bg-emerald-600/90 px-2.5 py-1 text-[0.71rem] font-bold text-white transition-colors hover:bg-emerald-500"
                 >
-                  ⬇ العربية SRT
+                  ⬇ {dl.tabSubs}
                 </button>
               </div>
 
               {usedFallbackPack && directLinks.length > 0 && (
                 <div className="mb-2 rounded-[9px] border border-amber-700/50 bg-amber-950/35 px-3 py-2 text-[0.74rem] text-amber-200">
-                  Liens Saison 1 / Pack complet affichés pour cette série. Pour cet épisode exact,
-                  utilisez l&apos;onglet <strong className="text-white">Magnet</strong>.
+                  {dl.packWarning}
                 </div>
               )}
               {directLinks.length === 0 ? (
                 <div className="space-y-3 px-1 py-2">
                   <p className="text-[0.82rem] leading-relaxed text-zinc-400">
-                    {isTv
-                      ? "Aucun lien direct pour cette série — utilisez les liens Magnet qui couvrent toutes les saisons et épisodes."
-                      : "Aucun lien direct pour ce film."}
+                    {isTv ? dl.noDirectTv : dl.noDirectMovie}
                   </p>
                   <button
                     type="button"
                     onClick={() => setTab("magnet")}
                     className="min-h-[36px] cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-3.5 text-[0.8rem] font-semibold text-white transition-colors hover:border-[#e50914]"
                   >
-                    🧲 Essayer l&apos;onglet Magnet
+                    🧲 {dl.tryMagnet}
                   </button>
                 </div>
               ) : (
@@ -503,15 +498,12 @@ export function DownloadSheet({
                         <LangBadges badges={link.badges} />
                       </span>
                       <span className="shrink-0 whitespace-nowrap text-[0.76rem] font-bold text-[#e50914]">
-                        Ouvrir ↗
+                        {dl.open}
                       </span>
                     </a>
                   ))}
                   <p className="px-1 pt-2 text-[0.74rem] leading-relaxed text-zinc-400">
-                    {directLinks.length} lien(s) direct(s). Pour{" "}
-                    <strong className="text-emerald-300">0 pub garanti</strong>, utilisez{" "}
-                    <strong className="text-white">Magnet</strong> +{" "}
-                    <strong className="text-emerald-300">العربية · SRT</strong>.
+                    {directLinks.length} {dl.directFooter}
                   </p>
                 </>
               )}
@@ -523,37 +515,36 @@ export function DownloadSheet({
             <>
               {!imdbId ? (
                 <p className="px-1 py-3 text-[0.82rem] text-zinc-400">
-                  Identifiant IMDB introuvable pour ce titre : les magnets ne sont pas
-                  disponibles.
+                  {dl.noImdb}
                 </p>
               ) : !magnetEntry || magnetEntry.loading ? (
                 <p className="px-1 py-3 text-[0.82rem] text-zinc-400">
-                  Recherche des liens Magnet sur Torrentio et Comet…
+                  {dl.magnetSearching}
                 </p>
               ) : magnetEntry.error ? (
                 <div className="space-y-3 px-1 py-2">
                   <p className="text-[0.82rem] text-zinc-400">
-                    Erreur pendant la recherche des magnets ({magnetEntry.error}).
+                    {dl.magnetError} ({magnetEntry.error}).
                   </p>
                   <button
                     type="button"
                     onClick={() => fetchMagnetEntry(true)}
                     className="min-h-[36px] cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-3.5 text-[0.8rem] font-semibold text-white hover:border-[#e50914]"
                   >
-                    ↻ Réessayer
+                    ↻ {dl.retry}
                   </button>
                 </div>
               ) : !magnetEntry.result || sortedMagnets.length === 0 ? (
                 <div className="space-y-3 px-1 py-2">
                   <p className="text-[0.82rem] text-zinc-400">
-                    Aucun lien Magnet trouvé pour ce titre sur Torrentio et Comet.
+                    {dl.magnetEmpty}
                   </p>
                   <button
                     type="button"
                     onClick={() => fetchMagnetEntry(true)}
                     className="min-h-[36px] cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-3.5 text-[0.8rem] font-semibold text-white hover:border-[#e50914]"
                   >
-                    ↻ Réessayer
+                    ↻ {dl.retry}
                   </button>
                 </div>
               ) : (
@@ -563,12 +554,7 @@ export function DownloadSheet({
                       {magnetNotice ? (
                         <span className="font-medium text-emerald-300">{magnetNotice}</span>
                       ) : (
-                        <span>
-                          App Torrent requise (<strong className="text-white">qBittorrent</strong>,{" "}
-                          <strong className="text-white">Flud</strong>,{" "}
-                          <strong className="text-white">Stremio</strong>). Les fichiers détectés{" "}
-                          <strong className="text-emerald-300">AR</strong> sont placés en premier.
-                        </span>
+                        <span>{dl.magnetTip}</span>
                       )}
                     </span>
                     <button
@@ -576,7 +562,7 @@ export function DownloadSheet({
                       onClick={() => setTab("subs")}
                       className="shrink-0 cursor-pointer whitespace-nowrap rounded-md border border-emerald-500/60 bg-emerald-950/60 px-2 py-1 text-[0.7rem] font-bold text-emerald-300 hover:bg-emerald-900/60"
                     >
-                      + العربية SRT
+                      + {dl.tabSubs}
                     </button>
                   </div>
                   {sortedMagnets.slice(0, MAGNET_LIMIT).map((m, idx) => {
@@ -607,7 +593,7 @@ export function DownloadSheet({
                               isCopied ? "text-emerald-400" : "text-[#e50914]"
                             }`}
                           >
-                            {isCopied ? "Copié ✓" : "🧲 Ouvrir"}
+                            {isCopied ? dl.copied : `🧲 ${dl.openMagnet}`}
                           </span>
                         </a>
                         <button
@@ -619,28 +605,24 @@ export function DownloadSheet({
                               : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-[#e50914] hover:text-white"
                           }`}
                         >
-                          {isCopied ? "Copié ✓" : "Copier"}
+                          {isCopied ? dl.copied : dl.copy}
                         </button>
                       </div>
                     );
                   })}
                   <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-2">
                     <p className="text-[0.74rem] leading-relaxed text-zinc-400">
-                      {sortedMagnets.length > MAGNET_LIMIT
-                        ? `Top ${MAGNET_LIMIT} sur ${sortedMagnets.length} liens Magnet`
-                        : `${sortedMagnets.length} lien(s) Magnet`}{" "}
-                      ·{" "}
+                      {sortedMagnets.length} ·{" "}
                       {magnetEntry.result.sources
-                        .map((s) => `${s.addon} ${s.err ? "indispo" : s.count}`)
-                        .join(" · ")}{" "}
-                      — AR puis mieux seedés.
+                        .map((s) => `${s.addon} ${s.err ? "—" : s.count}`)
+                        .join(" · ")}
                     </p>
                     <button
                       type="button"
                       onClick={() => fetchMagnetEntry(true)}
                       className="min-h-[30px] cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-2.5 text-[0.72rem] font-semibold text-zinc-200 hover:border-[#e50914]"
                     >
-                      ↻ Actualiser
+                      ↻ {dl.refresh}
                     </button>
                   </div>
                 </>
@@ -653,48 +635,43 @@ export function DownloadSheet({
             <>
               {!imdbId ? (
                 <p className="px-1 py-3 text-[0.82rem] text-zinc-400">
-                  Identifiant IMDB introuvable pour ce titre.
+                  {dl.noImdb}
                 </p>
               ) : !subsEntry || subsEntry.loading ? (
                 <p className="px-1 py-3 text-[0.82rem] text-zinc-400">
-                  Recherche des sous-titres العربية (.srt) sur OpenSubtitles…
+                  {dl.subsSearching}
                 </p>
               ) : subsEntry.error ? (
                 <div className="space-y-3 px-1 py-2">
                   <p className="text-[0.82rem] text-zinc-400">
-                    Impossible de charger les sous-titres ({subsEntry.error}).
+                    {dl.subsError} ({subsEntry.error}).
                   </p>
                   <button
                     type="button"
                     onClick={() => fetchSubsEntry(true)}
                     className="min-h-[36px] cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-3.5 text-[0.8rem] font-semibold text-white hover:border-emerald-500"
                   >
-                    ↻ Réessayer
+                    ↻ {dl.retry}
                   </button>
                 </div>
               ) : subsEntry.items.length === 0 ? (
                 <div className="space-y-3 px-1 py-2">
                   <p className="text-[0.82rem] text-zinc-400">
-                    Aucun sous-titre arabe trouvé pour ce titre / épisode.
+                    {dl.subsEmpty}
                   </p>
                   <button
                     type="button"
                     onClick={() => fetchSubsEntry(true)}
                     className="min-h-[36px] cursor-pointer rounded-lg border border-[#30303b] bg-[#17171d] px-3.5 text-[0.8rem] font-semibold text-white hover:border-emerald-500"
                   >
-                    ↻ Réessayer
+                    ↻ {dl.retry}
                   </button>
                 </div>
               ) : (
                 <>
                   <div className="mb-2 rounded-[9px] border border-emerald-700/45 bg-emerald-950/30 px-3 py-2 text-[0.74rem] leading-snug text-emerald-200">
-                    <strong className="text-white">
-                      {subsEntry.items.length} fichier(s) de sous-titres العربية (.srt)
-                    </strong>{" "}
-                    prêts à télécharger (0 pub). Glissez le fichier dans{" "}
-                    <strong className="text-white">VLC</strong>,{" "}
-                    <strong className="text-white">MX Player</strong> ou{" "}
-                    <strong className="text-white">Nova Video Player</strong> avec votre vidéo.
+                    <strong className="text-white">{subsEntry.items.length}</strong>{" "}
+                    {dl.subsReady}
                   </div>
 
                   {subsEntry.items.map((sub) => {
@@ -740,7 +717,7 @@ export function DownloadSheet({
                               : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-emerald-500 hover:text-white"
                           }`}
                         >
-                          {isCopied ? "Copié ✓" : "Copier"}
+                          {isCopied ? dl.copied : dl.copy}
                         </button>
                       </div>
                     );

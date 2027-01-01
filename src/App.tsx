@@ -11,6 +11,7 @@ import {
   Share2,
   ShieldCheck,
   Tv,
+  User,
   X,
 } from "lucide-react";
 import { AdBlockSheet } from "./components/AdBlockSheet";
@@ -20,8 +21,10 @@ import { DetailsPage } from "./components/DetailsPage";
 import { DownloadSheet } from "./components/DownloadSheet";
 import { GuideSheet } from "./components/GuideSheet";
 import { HeroCarousel } from "./components/HeroCarousel";
+import { HoverPreviewCard, type HoverPreviewState } from "./components/HoverPreviewCard";
 import { IntroSplash } from "./components/IntroSplash";
 import { LandscapeCard } from "./components/LandscapeCard";
+import { ProfileView } from "./components/ProfileView";
 import {
   matchesPlatform,
   PlatformHeaderBar,
@@ -54,23 +57,32 @@ import {
   type PlayerProvider,
 } from "./utils/stream";
 import {
+  clearAllWatchProgress,
+  loadUserProfile,
   loadWatchProgress,
+  removeWatchProgressEntry,
+  saveUserProfile,
   upsertWatchProgress,
+  type UserProfilePrefs,
   type WatchProgressMap,
 } from "./utils/watchProgress";
 import { loadExtraCatalog } from "./utils/liveCatalog";
 import {
   detectInitialLang,
+  getLocaleCode,
+  isRtlLang,
+  LANG_OPTIONS,
   saveAppLang,
   translateGenre,
   UI_COPY,
   type AppLang,
 } from "./utils/i18n";
 
-type NavKey = "all" | "movie" | "tv" | "saved";
+type NavKey = "all" | "movie" | "tv" | "saved" | "profile";
 const GRID_PAGE_SIZE = 40;
 const ROW_MAX_ITEMS = 18;
 const SHARE_URL = "https://tv-badr2.vercel.app/";
+const SHOW_DOWNLOADS = false;
 
 function getPageNumbers(current: number, total: number): (number | "...")[] {
   if (total <= 7) {
@@ -86,21 +98,13 @@ function getPageNumbers(current: number, total: number): (number | "...")[] {
   return pages;
 }
 
-const NAV_ITEMS: { key: NavKey; label: string }[] = [
-  { key: "all", label: "Accueil" },
-  { key: "movie", label: "Films" },
-  { key: "tv", label: "Séries" },
-  { key: "saved", label: "Ma liste" },
+const NAV_ITEMS: { key: NavKey }[] = [
+  { key: "all" },
+  { key: "movie" },
+  { key: "tv" },
+  { key: "saved" },
+  { key: "profile" },
 ];
-
-const GENRE_ROW_LABELS: Record<string, string> = {
-  Action: "Action & Aventure",
-  "Sci-Fi": "Sci-Fi & Futur",
-  Thriller: "Thriller & Suspense",
-  Crime: "Crime & Mafia",
-  Drame: "Drame & Émotion",
-  Animation: "Animation",
-};
 
 const ROW_GENRE_ORDER = ["Action", "Sci-Fi", "Thriller", "Crime", "Drame", "Animation"];
 
@@ -144,6 +148,9 @@ export default function App() {
   const [watchProgress, setWatchProgress] = useState<WatchProgressMap>(() =>
     loadWatchProgress()
   );
+  const [userProfile, setUserProfile] = useState<UserProfilePrefs>(() =>
+    loadUserProfile()
+  );
   const [activeSubLang, setActiveSubLang] = useState<string>("ar");
   const [shieldMode] = useState<ShieldMode>("strict");
 
@@ -163,21 +170,53 @@ export default function App() {
     episode: number;
   } | null>(null);
 
+  const [hoverPreview, setHoverPreview] = useState<HoverPreviewState | null>(null);
+  const hoverEnterTimerRef = useRef<number | null>(null);
+  const hoverLeaveTimerRef = useRef<number | null>(null);
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const [shareCopied, setShareCopied] = useState<boolean>(false);
 
+  const clearHoverTimers = useCallback(() => {
+    if (hoverEnterTimerRef.current !== null) {
+      window.clearTimeout(hoverEnterTimerRef.current);
+      hoverEnterTimerRef.current = null;
+    }
+    if (hoverLeaveTimerRef.current !== null) {
+      window.clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      clearHoverTimers();
     };
-  }, []);
+  }, [clearHoverTimers]);
 
-  // Sync document language and persist user preference
+  // Sync document language, RTL direction, and persist user preference
   useEffect(() => {
     saveAppLang(lang);
     document.documentElement.lang = lang;
+    document.documentElement.dir = isRtlLang(lang) ? "rtl" : "ltr";
   }, [lang]);
+
+  // Close floating hover zoom card on scroll/resize so it never detaches from its cover
+  useEffect(() => {
+    if (!hoverPreview) return;
+    const hide = () => {
+      clearHoverTimers();
+      setHoverPreview(null);
+    };
+    window.addEventListener("scroll", hide, { passive: true });
+    window.addEventListener("resize", hide, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", hide);
+      window.removeEventListener("resize", hide);
+    };
+  }, [hoverPreview, clearHoverTimers]);
 
   // Global parent window.open anti-popup shield
   useEffect(() => {
@@ -245,6 +284,14 @@ export default function App() {
     () => allCatalogItems.filter((item) => watchlist.includes(item.id)),
     [allCatalogItems, watchlist]
   );
+
+  const continueWatchingItems = useMemo(() => {
+    return Object.entries(watchProgress)
+      .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+      .map(([key]) => byKey.get(key))
+      .filter((v): v is CatalogItem => Boolean(v))
+      .slice(0, ROW_MAX_ITEMS);
+  }, [watchProgress, byKey]);
 
   // Scoped catalog for rows / grids
   const scopedItems = useMemo(() => {
@@ -358,13 +405,18 @@ export default function App() {
 
   const isSearching = Boolean(searchQuery.trim());
   const isPlatformFiltered = activePlatform !== "all";
+  const isProfileView = activeNav === "profile" && !isSearching && !isPlatformFiltered;
   const activePlatformLabel = useMemo(
-    () => PLATFORMS.find((p) => p.key === activePlatform)?.fullLabel ?? "",
-    [activePlatform]
+    () =>
+      activePlatform === "all"
+        ? t.allPlatforms
+        : PLATFORMS.find((p) => p.key === activePlatform)?.fullLabel ?? "",
+    [activePlatform, t.allPlatforms]
   );
   const showStackedRows =
     !isSearching &&
     !isPlatformFiltered &&
+    !isProfileView &&
     activeGenre === "Tout" &&
     activeNav !== "saved";
   const showHero =
@@ -406,7 +458,10 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (guideOpen) {
+      if (hoverPreview) {
+        clearHoverTimers();
+        setHoverPreview(null);
+      } else if (guideOpen) {
         setGuideOpen(false);
       } else if (adBlockOpen) {
         setAdBlockOpen(false);
@@ -423,7 +478,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [guideOpen, adBlockOpen, downloadState, playingItem, detailsItem, searchOpen]);
+  }, [hoverPreview, clearHoverTimers, guideOpen, adBlockOpen, downloadState, playingItem, detailsItem, searchOpen]);
 
   const navigate = useCallback(
     (next: NavKey) => {
@@ -488,6 +543,8 @@ export default function App() {
   );
 
   const handlePlay = useCallback((item: CatalogItem, season = 1, episode = 1) => {
+    clearHoverTimers();
+    setHoverPreview(null);
     prefetchCinejoyArabic(item, season, episode);
     setActiveProvider("p3");
     setActiveSubLang("ar");
@@ -497,20 +554,87 @@ export default function App() {
     setWatchProgress((prev) =>
       upsertWatchProgress(prev, item.type, item.id, 0.06, season, episode)
     );
-  }, []);
+  }, [clearHoverTimers]);
 
   const handleOpenInfo = useCallback((item: CatalogItem) => {
+    clearHoverTimers();
+    setHoverPreview(null);
     const entry = watchProgress[`${item.type}:${item.id}`];
     prefetchCinejoyArabic(item, entry?.season ?? 1, entry?.episode ?? 1);
     setDetailsItem(item);
-  }, [watchProgress]);
+  }, [watchProgress, clearHoverTimers]);
 
   const handleOpenDownload = useCallback(
     (item: CatalogItem, season = 1, episode = 1) => {
+      if (!SHOW_DOWNLOADS) return;
+      clearHoverTimers();
+      setHoverPreview(null);
       setDownloadState({ item, season, episode });
     },
-    []
+    [clearHoverTimers]
   );
+
+  const handleProfileChange = useCallback((next: UserProfilePrefs) => {
+    saveUserProfile(next);
+    setUserProfile(next);
+  }, []);
+
+  const handleRemoveHistory = useCallback((type: "movie" | "tv", id: string) => {
+    setWatchProgress((prev) => removeWatchProgressEntry(prev, type, id));
+  }, []);
+
+  const handleClearHistory = useCallback(() => {
+    setWatchProgress(clearAllWatchProgress());
+  }, []);
+
+  const handleCardHoverEnter = useCallback(
+    (item: CatalogItem, rect: DOMRect) => {
+      if (typeof window === "undefined") return;
+      if (!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) return;
+      if (playingItem || detailsItem || downloadState || guideOpen || adBlockOpen) return;
+      if (hoverLeaveTimerRef.current !== null) {
+        window.clearTimeout(hoverLeaveTimerRef.current);
+        hoverLeaveTimerRef.current = null;
+      }
+      if (hoverEnterTimerRef.current !== null) {
+        window.clearTimeout(hoverEnterTimerRef.current);
+      }
+      hoverEnterTimerRef.current = window.setTimeout(() => {
+        hoverEnterTimerRef.current = null;
+        setHoverPreview({
+          item,
+          rect: {
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+          },
+        });
+      }, 180);
+    },
+    [playingItem, detailsItem, downloadState, guideOpen, adBlockOpen]
+  );
+
+  const handleCardHoverLeave = useCallback(() => {
+    if (hoverEnterTimerRef.current !== null) {
+      window.clearTimeout(hoverEnterTimerRef.current);
+      hoverEnterTimerRef.current = null;
+    }
+    if (hoverLeaveTimerRef.current !== null) {
+      window.clearTimeout(hoverLeaveTimerRef.current);
+    }
+    hoverLeaveTimerRef.current = window.setTimeout(() => {
+      hoverLeaveTimerRef.current = null;
+      setHoverPreview(null);
+    }, 120);
+  }, []);
+
+  const handlePreviewMouseEnter = useCallback(() => {
+    if (hoverLeaveTimerRef.current !== null) {
+      window.clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
+    }
+  }, []);
 
   const cycleShieldMode = useCallback(() => {
     // Anti-pub ON · Strict stays permanently enabled for all users
@@ -519,7 +643,7 @@ export default function App() {
   const handleSharePlatform = useCallback(async () => {
     const shareData = {
       title: "TV-BADR — Film & Streaming",
-      text: "Regarde des films, séries et animes sur TV-BADR :",
+      text: t.footer.shareText,
       url: SHARE_URL,
     };
     const markCopied = () => {
@@ -538,7 +662,7 @@ export default function App() {
     }
     const ok = await copyToClipboard(SHARE_URL);
     if (ok) markCopied();
-  }, []);
+  }, [t.footer.shareText]);
 
   const handleSubLangChange = useCallback(() => {
     setActiveSubLang("ar");
@@ -558,7 +682,7 @@ export default function App() {
     <div className="min-h-screen bg-[#0b0b0e] text-[#f4f4f5]">
       <div className={playingItem ? "invisible pointer-events-none" : ""}>
       {/* Sticky Header — solid crisp glass without expensive blur-xl on Smart TVs */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0b0b0e]/96">
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0b0b0e]">
         <div className="mx-auto flex h-14 w-[min(1440px,96%)] items-center justify-between gap-2.5 md:h-16 lg:gap-3.5 xl:gap-4">
           {/* Left zone: Brand + Desktop inline nav */}
           <div className="flex min-w-0 shrink-0 items-center gap-4 xl:gap-5">
@@ -589,58 +713,93 @@ export default function App() {
             </nav>
           </div>
 
-          {/* Mobile right actions: FR/EN switcher + search button */}
-          <div className="flex shrink-0 items-center gap-2 md:hidden">
-            <button
-              type="button"
-              onClick={() => setLang((prev) => (prev === "fr" ? "en" : "fr"))}
-              aria-label="Switch language FR / EN"
-              className="flex h-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.07] px-2.5 text-[0.72rem] font-bold uppercase tracking-[0.06em] text-zinc-100 transition-colors hover:border-[#e50914]/60"
+          {/* Mobile right actions: FR | EN | AR switcher + search button */}
+          <div className="flex shrink-0 items-center gap-1.5 md:hidden">
+            <div
+              role="group"
+              aria-label={t.langAria}
+              dir="ltr"
+              className="flex h-8 shrink-0 items-center overflow-hidden rounded-full border border-white/15 bg-[#15151c] p-0.5"
             >
-              {lang === "fr" ? "EN" : "FR"}
-            </button>
+              {LANG_OPTIONS.map((opt) => {
+                const active = lang === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={active}
+                    title={opt.title}
+                    onClick={() => setLang(opt.key)}
+                    className={`h-full cursor-pointer rounded-full border-0 px-2 text-[0.65rem] font-extrabold uppercase tracking-[0.04em] transition-colors ${
+                      active
+                        ? "bg-[#e50914] text-white"
+                        : "bg-transparent text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
             <button
               type="button"
               onClick={toggleSearch}
               aria-label={searchOpen ? t.searchClose : t.searchOpen}
-              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-zinc-100 transition-colors hover:bg-white/15"
+              className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-zinc-100 transition-colors hover:bg-white/15"
             >
-              {searchOpen ? <X className="h-[18px] w-[18px]" /> : <Search className="h-[18px] w-[18px]" />}
+              {searchOpen ? <X className="h-[17px] w-[17px]" /> : <Search className="h-[17px] w-[17px]" />}
             </button>
           </div>
 
-          {/* Search Bar (Desktop) */}
-          <div className="relative hidden min-w-[160px] max-w-[340px] flex-1 md:flex md:items-center md:gap-2">
+          {/* Search Bar + FR | EN | AR Selector (Desktop) */}
+          <div className="relative hidden min-w-[180px] max-w-[390px] flex-1 md:flex md:items-center md:gap-2">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+              <Search className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 ltr:left-3 rtl:right-3" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t.searchPlaceholder}
                 aria-label={t.searchAria}
-                className="min-h-[38px] w-full rounded-lg border border-white/15 bg-[#16161c] pl-9 pr-8 text-[0.84rem] text-white placeholder-zinc-500 outline-none transition-colors focus:border-[#e50914]"
+                className="min-h-[38px] w-full rounded-lg border border-white/15 bg-[#16161c] text-[0.84rem] text-white placeholder-zinc-500 outline-none transition-colors focus:border-[#e50914] ltr:pl-9 ltr:pr-8 rtl:pl-8 rtl:pr-9"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
                   aria-label={t.searchClear}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer border-0 bg-transparent p-0.5 text-zinc-400 hover:text-white"
+                  className="absolute top-1/2 -translate-y-1/2 cursor-pointer border-0 bg-transparent p-0.5 text-zinc-400 hover:text-white ltr:right-2.5 rtl:left-2.5"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => setLang((prev) => (prev === "fr" ? "en" : "fr"))}
-              aria-label="Switch language FR / EN"
-              title={lang === "fr" ? "Switch to English" : "Passer en Français"}
-              className="h-[38px] shrink-0 cursor-pointer rounded-lg border border-white/15 bg-[#16161c] px-2.5 text-[0.74rem] font-bold uppercase tracking-[0.06em] text-zinc-100 transition-colors hover:border-[#e50914] hover:text-white"
+            <div
+              role="group"
+              aria-label={t.langAria}
+              dir="ltr"
+              className="flex h-[38px] shrink-0 items-center overflow-hidden rounded-lg border border-white/15 bg-[#16161c] p-0.5"
             >
-              {lang === "fr" ? "EN" : "FR"}
-            </button>
+              {LANG_OPTIONS.map((opt) => {
+                const active = lang === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={active}
+                    title={opt.title}
+                    onClick={() => setLang(opt.key)}
+                    className={`h-full cursor-pointer rounded-[6px] border-0 px-2 text-[0.69rem] font-extrabold uppercase tracking-[0.04em] transition-colors ${
+                      active
+                        ? "bg-[#e50914] text-white"
+                        : "bg-transparent text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Right zone: Desktop 3D glassmorphic streaming platform badges */}
@@ -674,22 +833,24 @@ export default function App() {
 
       <main className="pb-16 md:pb-14">
         {/* Always-accessible floating mobile/tablet platform slider above covers */}
-        <div
-          className={`sticky top-14 z-20 md:top-16 lg:hidden ${
-            showHero
-              ? "-mb-[88px] pt-1.5 sm:-mb-[94px]"
-              : "bg-gradient-to-b from-[#0b0b0e]/95 via-[#0b0b0e]/70 to-transparent pb-1 pt-1.5"
-          }`}
-        >
-          <PlatformMobileBar
-            activePlatform={activePlatform}
-            lang={lang}
-            onSelect={(platform) => {
-              setActivePlatform(platform);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          />
-        </div>
+        {!isProfileView && (
+          <div
+            className={`sticky top-14 z-20 md:top-16 lg:hidden ${
+              showHero
+                ? "-mb-[88px] pt-1.5 sm:-mb-[94px]"
+                : "bg-gradient-to-b from-[#0b0b0e]/95 via-[#0b0b0e]/70 to-transparent pb-1 pt-1.5"
+            }`}
+          >
+            <PlatformMobileBar
+              activePlatform={activePlatform}
+              lang={lang}
+              onSelect={(platform) => {
+                setActivePlatform(platform);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          </div>
+        )}
 
         {/* Hero Banner on Home */}
         {showHero && (
@@ -707,6 +868,7 @@ export default function App() {
         )}
 
         {/* Genre filter bar matching clean dark aesthetic */}
+        {!isProfileView && (
         <div className="mx-auto w-[min(1440px,96%)] pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="no-scrollbar row-scroller flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -754,7 +916,7 @@ export default function App() {
                 <span className="inline-flex items-center gap-1 whitespace-nowrap sm:gap-1.5">
                   <Film className="h-[13px] w-[13px] text-[#e50914]/90" aria-hidden="true" />
                   <strong className="font-bold text-[#f8fafc]">
-                    {catalogCounts.movies.toLocaleString(lang === "en" ? "en-US" : "fr-FR")}
+                    {catalogCounts.movies.toLocaleString(getLocaleCode(lang))}
                   </strong>
                   <span className="text-[0.62rem] uppercase tracking-[0.08em] text-[#8f95a3] sm:text-[0.68rem]">
                     {t.movies}
@@ -769,24 +931,60 @@ export default function App() {
                 <span className="inline-flex items-center gap-1 whitespace-nowrap sm:gap-1.5">
                   <Tv className="h-[13px] w-[13px] text-[#e50914]/90" aria-hidden="true" />
                   <strong className="font-bold text-[#f8fafc]">
-                    {catalogCounts.tvs.toLocaleString(lang === "en" ? "en-US" : "fr-FR")}
+                    {catalogCounts.tvs.toLocaleString(getLocaleCode(lang))}
                   </strong>
                   <span className="text-[0.62rem] uppercase tracking-[0.08em] text-[#8f95a3] sm:text-[0.68rem]">
                     {t.series}
                   </span>
                 </span>
 
-                <span className="hidden items-center gap-1.5 whitespace-nowrap border-l border-[#e50914]/30 pl-2 text-[0.68rem] font-semibold text-zinc-300 md:inline-flex">
-                  {catalogCounts.total.toLocaleString(lang === "en" ? "en-US" : "fr-FR")} {t.titles}
+                <span className="hidden items-center gap-1.5 whitespace-nowrap border-[#e50914]/30 text-[0.68rem] font-semibold text-zinc-300 ltr:border-l ltr:pl-2 rtl:border-r rtl:pr-2 md:inline-flex">
+                  {catalogCounts.total.toLocaleString(getLocaleCode(lang))} {t.titles}
                 </span>
               </div>
             </div>
           </div>
         </div>
+        )}
 
-        {/* Stacked Netflix-style widescreen rows */}
-        {showStackedRows ? (
+        {/* User Profile & Watch History Timeline View */}
+        {isProfileView ? (
+          <ProfileView
+            lang={lang}
+            profile={userProfile}
+            allItemsByKey={byKey}
+            progressMap={watchProgress}
+            watchlist={watchlist}
+            top10Keys={top10Set}
+            onProfileChange={handleProfileChange}
+            onPlay={handlePlay}
+            onInfo={handleOpenInfo}
+            onToggleSave={handleToggleSave}
+            onDownload={(it) => handleOpenDownload(it)}
+            onRemoveHistory={handleRemoveHistory}
+            onClearHistory={handleClearHistory}
+            onBrowseHome={() => navigate("all")}
+          />
+        ) : showStackedRows ? (
           <div>
+            {activeNav === "all" && continueWatchingItems.length > 0 && (
+              <ContentRow
+                title={t.rows.continueWatching}
+                items={continueWatchingItems}
+                watchlist={watchlist}
+                top10Keys={top10Set}
+                lang={lang}
+                progressMap={watchProgress}
+                onPlay={handlePlay}
+                onInfo={handleOpenInfo}
+                onToggleSave={handleToggleSave}
+                onDownload={(it) => handleOpenDownload(it)}
+                onSeeAll={() => navigate("profile")}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
+              />
+            )}
+
             {activeNav === "all" && savedItems.length > 0 && (
               <ContentRow
                 title={t.rows.myList}
@@ -800,6 +998,8 @@ export default function App() {
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
                 onSeeAll={() => navigate("saved")}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
               />
             )}
 
@@ -821,6 +1021,8 @@ export default function App() {
               onInfo={handleOpenInfo}
               onToggleSave={handleToggleSave}
               onDownload={(it) => handleOpenDownload(it)}
+              onHoverEnter={handleCardHoverEnter}
+              onHoverLeave={handleCardHoverLeave}
             />
 
             <ContentRow
@@ -841,6 +1043,8 @@ export default function App() {
               onInfo={handleOpenInfo}
               onToggleSave={handleToggleSave}
               onDownload={(it) => handleOpenDownload(it)}
+              onHoverEnter={handleCardHoverEnter}
+              onHoverLeave={handleCardHoverLeave}
             />
 
             {activeNav === "all" && (
@@ -856,6 +1060,8 @@ export default function App() {
                 onInfo={handleOpenInfo}
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
               />
             )}
 
@@ -874,6 +1080,8 @@ export default function App() {
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
                 onSeeAll={() => setActiveGenre(row.genre)}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
               />
             ))}
 
@@ -890,6 +1098,8 @@ export default function App() {
                 onToggleSave={handleToggleSave}
                 onDownload={(it) => handleOpenDownload(it)}
                 onSeeAll={() => navigate("tv")}
+                onHoverEnter={handleCardHoverEnter}
+                onHoverLeave={handleCardHoverLeave}
               />
             )}
           </div>
@@ -911,7 +1121,7 @@ export default function App() {
                         : t.rows.genres[activeGenre] ?? translateGenre(activeGenre, lang)}
               </h2>
               <span className="text-[0.8rem] tabular-nums text-zinc-400">
-                {filteredGridItems.length.toLocaleString(lang === "en" ? "en-US" : "fr-FR")}{" "}
+                {filteredGridItems.length.toLocaleString(getLocaleCode(lang))}{" "}
                 {filteredGridItems.length > 1 ? t.titles : t.titleSingular}
                 {totalPages > 1 ? ` · Page ${safePage}/${totalPages}` : ""}
               </span>
@@ -946,6 +1156,8 @@ export default function App() {
                         onInfo={handleOpenInfo}
                         onToggleSave={handleToggleSave}
                         onDownload={(it) => handleOpenDownload(it)}
+                        onHoverEnter={handleCardHoverEnter}
+                        onHoverLeave={handleCardHoverLeave}
                       />
                     );
                   })}
@@ -1030,8 +1242,8 @@ export default function App() {
                   window.location.assign("/");
                 }
               }}
-              aria-label="Retour à l'accueil et actualiser TV-BADR"
-              title="Retour à l'accueil et actualiser la page"
+              aria-label={t.footer.homeAria}
+              title={t.footer.homeTitle}
               className="inline-flex cursor-pointer items-center gap-2.5 rounded-lg border border-transparent bg-transparent p-1 text-left transition-opacity hover:opacity-85 focus-visible:border-white/25 focus-visible:outline-none"
             >
               <img
@@ -1049,7 +1261,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSharePlatform}
-                title={`Partager ${SHARE_URL}`}
+                title={`${t.footer.shareTitle} ${SHARE_URL}`}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#14141b] px-3 py-2 text-[0.76rem] font-semibold text-zinc-100 transition-colors hover:border-[#e50914]/60 hover:bg-[#e50914]/15 hover:text-white"
               >
                 {shareCopied ? (
@@ -1089,10 +1301,10 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Pro App-Grade Fixed Bottom Navigation Bar (Mobile only — solid crisp bg for 60fps scroll) */}
+      {/* Pro App-Grade Fixed Bottom Navigation Bar (Mobile only — 5 tabs including Profile) */}
       <nav
         aria-label={t.mobileNavAria}
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/10 bg-[#09090d]/96 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 bg-[#09090d] pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden"
       >
         {NAV_ITEMS.map((nav) => {
           const active = activeNav === nav.key;
@@ -1103,7 +1315,9 @@ export default function App() {
                 ? Film
                 : nav.key === "tv"
                   ? Tv
-                  : Bookmark;
+                  : nav.key === "saved"
+                    ? Bookmark
+                    : User;
           return (
             <button
               key={nav.key}
@@ -1155,13 +1369,16 @@ export default function App() {
         onClose={() => setPlayingItem(null)}
       />
 
-      {/* Download Sheet (Direct / Magnet) */}
-      <DownloadSheet
-        item={downloadState?.item ?? null}
-        initialSeason={downloadState?.season ?? 1}
-        initialEpisode={downloadState?.episode ?? 1}
-        onClose={() => setDownloadState(null)}
-      />
+      {/* Download Sheet (hidden while SHOW_DOWNLOADS is false) */}
+      {SHOW_DOWNLOADS && (
+        <DownloadSheet
+          item={downloadState?.item ?? null}
+          initialSeason={downloadState?.season ?? 1}
+          initialEpisode={downloadState?.episode ?? 1}
+          lang={lang}
+          onClose={() => setDownloadState(null)}
+        />
+      )}
 
       {/* Full Info Page (all films & series) */}
       <div className={playingItem ? "invisible pointer-events-none" : ""}>
@@ -1188,14 +1405,32 @@ export default function App() {
         />
       </div>
 
+      {/* Single Shared Floating Hover Zoom Preview Card (Desktop Fine Pointer Only) */}
+      <HoverPreviewCard
+        preview={hoverPreview}
+        lang={lang}
+        isSaved={hoverPreview ? watchlist.includes(hoverPreview.item.id) : false}
+        progressEntry={
+          hoverPreview
+            ? watchProgress[`${hoverPreview.item.type}:${hoverPreview.item.id}`]
+            : undefined
+        }
+        onMouseEnter={handlePreviewMouseEnter}
+        onMouseLeave={handleCardHoverLeave}
+        onPlay={handlePlay}
+        onInfo={handleOpenInfo}
+        onToggleSave={handleToggleSave}
+        onDownload={(it) => handleOpenDownload(it)}
+      />
+
       {/* Quick Usage Guide Modal */}
       <GuideSheet open={guideOpen} lang={lang} onClose={() => setGuideOpen(false)} />
 
       {/* Free Ad-Blocker Extension Modal */}
-      <AdBlockSheet open={adBlockOpen} onClose={() => setAdBlockOpen(false)} />
+      <AdBlockSheet open={adBlockOpen} lang={lang} onClose={() => setAdBlockOpen(false)} />
 
       {/* Ultra-fast WebP Intro Splash */}
-      {showIntro && <IntroSplash onDone={() => setShowIntro(false)} />}
+      {showIntro && <IntroSplash lang={lang} onDone={() => setShowIntro(false)} />}
     </div>
   );
 }
