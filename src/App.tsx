@@ -66,7 +66,7 @@ import {
   type UserProfilePrefs,
   type WatchProgressMap,
 } from "./utils/watchProgress";
-import { loadExtraCatalog } from "./utils/liveCatalog";
+import { loadExtraCatalog, MAX_CATALOG_YEAR } from "./utils/liveCatalog";
 import {
   detectInitialLang,
   getLocaleCode,
@@ -108,21 +108,21 @@ const NAV_ITEMS: { key: NavKey }[] = [
 
 const ROW_GENRE_ORDER = ["Action", "Sci-Fi", "Thriller", "Crime", "Drame", "Animation"];
 
-function rank2027Score(item: CatalogItem, isTop10: boolean, isHero: boolean): number {
+function rankCatalogScore(item: CatalogItem, isTop10: boolean, isHero: boolean): number {
   const rating = parseFloat(item.rating) || 0;
+  // Prioritize proven, top-rated movies & series through 2025 (better availability & subtitle sync)
+  const clampedYear = Math.min(item.year, MAX_CATALOG_YEAR);
   const yearBonus =
-    item.year >= 2024
-      ? 6.0
-      : item.year >= 2022
-        ? 4.6
-        : item.year >= 2019
-          ? 3.0
-          : item.year >= 2014
-            ? 1.8
-            : item.year >= 2008
-              ? 1.0
-              : 0;
-  return yearBonus + rating * 1.15 + (isTop10 ? 1.8 : 0) + (isHero ? 2.4 : 0);
+    clampedYear >= 2020 && clampedYear <= 2025
+      ? 2.2
+      : clampedYear >= 2015
+        ? 2.0
+        : clampedYear >= 2005
+          ? 1.7
+          : clampedYear >= 1990
+            ? 1.4
+            : 0.8;
+  return rating * 2.0 + yearBonus + (isTop10 ? 2.5 : 0) + (isHero ? 3.0 : 0);
 }
 
 
@@ -243,8 +243,11 @@ export default function App() {
 
   const allCatalogItems = useMemo(() => {
     const map = new Map<string, CatalogItem>();
-    for (const it of CATALOG) map.set(`${it.type}:${it.id}`, it);
+    for (const it of CATALOG) {
+      if (it.year <= MAX_CATALOG_YEAR) map.set(`${it.type}:${it.id}`, it);
+    }
     for (const it of extraCatalog) {
+      if (it.year > MAX_CATALOG_YEAR) continue;
       const k = `${it.type}:${it.id}`;
       if (!map.has(k)) map.set(k, it);
     }
@@ -303,20 +306,20 @@ export default function App() {
     });
   }, [allCatalogItems, activeNav, watchlist]);
 
-  // Single pre-sorted pass over scoped catalog (eliminates 9 redundant 5,000-item sorts!)
+  // Single pre-sorted pass over scoped catalog (eliminates 9 redundant sorts!)
   const rankedScopedItems = useMemo(() => {
     return [...scopedItems].sort((a, b) => {
       const aKey = `${a.type}:${a.id}`;
       const bKey = `${b.type}:${b.id}`;
       const diff =
-        rank2027Score(b, top10Set.has(bKey), heroSet.has(bKey)) -
-        rank2027Score(a, top10Set.has(aKey), heroSet.has(aKey));
+        rankCatalogScore(b, top10Set.has(bKey), heroSet.has(bKey)) -
+        rankCatalogScore(a, top10Set.has(aKey), heroSet.has(aKey));
       return diff !== 0 ? diff : b.year - a.year;
     });
   }, [scopedItems, top10Set, heroSet]);
 
-  // 2027 flagship trending mix (instant O(k) slice)
-  const trending2027Items = useMemo(
+  // Top-rated flagship trending mix through 2025 (instant O(k) slice)
+  const trendingItems = useMemo(
     () => rankedScopedItems.slice(0, ROW_MAX_ITEMS),
     [rankedScopedItems]
   );
@@ -1011,7 +1014,7 @@ export default function App() {
                     ? t.rows.trendingTv
                     : t.rows.trendingAll
               }
-              items={trending2027Items}
+              items={trendingItems}
               watchlist={watchlist}
               top10Keys={top10Set}
               lang={lang}

@@ -62,6 +62,7 @@ export interface RichMediaMeta {
 
 const EXTRA_SAVED_KEY = "tv_badr_extra_saved_v1";
 const CINEMETA_BASE = "https://v3-cinemeta.strem.io";
+export const MAX_CATALOG_YEAR = 2025;
 
 const PALETTES: [string, string, string][] = [
   ["#1e293b", "#0f172a", "#05070c"],
@@ -169,6 +170,7 @@ function metaToCatalogItem(meta: CinemetaMeta, fallbackType: MediaType): Catalog
   const type: MediaType =
     meta.type === "series" ? "tv" : meta.type === "movie" ? "movie" : fallbackType;
   const year = parseYear(meta.releaseInfo ?? meta.year);
+  if (year > MAX_CATALOG_YEAR) return null;
   const rNum = parseFloat(String(meta.imdbRating ?? ""));
   const rating = Number.isFinite(rNum) && rNum > 0 ? rNum.toFixed(1) : "—";
   const genre = mapGenre(meta.genres ?? meta.genre);
@@ -227,7 +229,9 @@ export function loadExtraCatalog(): Promise<CatalogItem[]> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const rows = (await res.json()) as CompactCatalogTuple[];
       if (!Array.isArray(rows)) return [];
-      const items = rows.map(unpackTuple);
+      const items = rows
+        .map(unpackTuple)
+        .filter((it) => it.year > 0 && it.year <= MAX_CATALOG_YEAR);
       extraCache = items;
       return items;
     })
