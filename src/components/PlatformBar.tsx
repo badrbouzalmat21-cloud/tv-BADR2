@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Tv } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
+import { UI_COPY, type AppLang } from "../utils/i18n";
 
 export type PlatformKey =
   | "all"
@@ -515,13 +516,16 @@ export const PLATFORMS: PlatformDef[] = [
 
 interface PlatformHeaderBarProps {
   activePlatform: PlatformKey;
+  lang?: AppLang;
   onSelect: (platform: PlatformKey) => void;
 }
 
 export function PlatformHeaderBar({
   activePlatform,
+  lang = "fr",
   onSelect,
 }: PlatformHeaderBarProps) {
+  const t = UI_COPY[lang];
   const [pulse, setPulse] = useState<{ key: PlatformKey; token: number } | null>(null);
 
   const handleClick = (key: PlatformKey, active: boolean) => {
@@ -532,25 +536,28 @@ export function PlatformHeaderBar({
   return (
     <div
       role="tablist"
-      aria-label="Filtrer par plateforme de streaming"
+      aria-label="Streaming platforms"
       className="hidden shrink-0 items-center gap-1.5 lg:flex"
     >
       {PLATFORMS.map((p) => {
         const active = activePlatform === p.key;
         const isPulsing = pulse?.key === p.key;
+        const displayLabel =
+          p.key === "all" ? t.allLabel : p.label === "HBO / Max" ? "HBO/Max" : p.label;
+        const fullTitle = p.key === "all" ? t.allPlatforms : p.fullLabel;
         return (
           <button
             key={p.key}
             type="button"
             role="tab"
             aria-selected={active}
-            aria-label={p.fullLabel}
-            title={p.fullLabel}
+            aria-label={fullTitle}
+            title={fullTitle}
             onClick={() => handleClick(p.key, active)}
-            className={`group relative flex h-[40px] w-[40px] shrink-0 cursor-pointer flex-col items-center justify-center rounded-[11px] border backdrop-blur-md transition-[transform,box-shadow,border-color,background-color] duration-250 ease-out will-change-transform hover:-translate-y-[2.5px] hover:scale-[1.07] active:scale-[0.91] xl:h-[46px] xl:w-[54px] ${p.glow} ${
+            className={`group relative flex h-[40px] w-[40px] shrink-0 cursor-pointer flex-col items-center justify-center rounded-[11px] border transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-[2px] hover:scale-[1.06] active:scale-[0.92] xl:h-[46px] xl:w-[54px] ${p.glow} ${
               active
                 ? `${p.activeBorder} ${p.activeBg}`
-                : "border-white/[0.13] bg-[linear-gradient(155deg,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0.025)_42%,rgba(11,11,15,0.74)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),inset_0_-1px_0_rgba(0,0,0,0.48),0_4px_12px_rgba(0,0,0,0.42)] hover:border-white/35"
+                : "border-white/[0.13] bg-[linear-gradient(155deg,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0.03)_42%,rgba(11,11,15,0.86)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),inset_0_-1px_0_rgba(0,0,0,0.48),0_4px_12px_rgba(0,0,0,0.42)] hover:border-white/35"
             }`}
           >
             {/* Brand-colored expanding click ripple */}
@@ -587,7 +594,7 @@ export function PlatformHeaderBar({
                 active ? p.activeTextClass : "text-zinc-300 group-hover:text-white"
               }`}
             >
-              {p.label === "HBO / Max" ? "HBO/Max" : p.label}
+              {displayLabel}
             </span>
           </button>
         );
@@ -598,6 +605,7 @@ export function PlatformHeaderBar({
 
 interface PlatformMobileBarProps {
   activePlatform: PlatformKey;
+  lang?: AppLang;
   onSelect: (platform: PlatformKey) => void;
   className?: string;
 }
@@ -614,9 +622,11 @@ const MOBILE_LABEL: Record<PlatformKey, string> = {
 
 export function PlatformMobileBar({
   activePlatform,
+  lang = "fr",
   onSelect,
   className = "",
 }: PlatformMobileBarProps) {
+  const t = UI_COPY[lang];
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const slideTimerRef = useRef<number | null>(null);
@@ -728,18 +738,18 @@ export function PlatformMobileBar({
         <button
           type="button"
           onClick={() => slideBy(-1)}
-          aria-label="Faire glisser vers la gauche"
-          className="absolute left-1 top-1/2 z-30 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/45 text-white shadow-[0_4px_12px_rgba(0,0,0,0.45)] backdrop-blur-md transition-transform active:scale-90"
+          aria-label={t.prev}
+          className="absolute left-1 top-1/2 z-30 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition-transform active:scale-90"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
       )}
 
-      {/* Smooth transparent horizontal slider */}
+      {/* Smooth horizontal slider (no nested backdrop-blur for 60fps mobile/TV scroll) */}
       <div
         ref={scrollerRef}
         role="tablist"
-        aria-label="Filtrer par plateforme de streaming"
+        aria-label="Streaming platforms"
         onScroll={handleScroll}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -750,12 +760,12 @@ export function PlatformMobileBar({
           maskImage,
           WebkitOverflowScrolling: "touch",
         }}
-        className="no-scrollbar flex cursor-grab touch-pan-x snap-x snap-proximity items-stretch gap-2.5 overflow-x-auto scroll-smooth px-4 py-2 select-none active:cursor-grabbing md:justify-center"
+        className="no-scrollbar row-scroller flex cursor-grab snap-x snap-proximity items-stretch gap-2.5 overflow-x-auto px-4 py-2 select-none active:cursor-grabbing md:justify-center"
       >
         {PLATFORMS.map((p) => {
           const active = activePlatform === p.key;
           const isPulsing = pulse?.key === p.key;
-          const label = MOBILE_LABEL[p.key];
+          const label = p.key === "all" ? t.allLabel.toUpperCase() : MOBILE_LABEL[p.key];
           const isMultiLine = label.includes("\n");
           return (
             <button
@@ -766,7 +776,7 @@ export function PlatformMobileBar({
               type="button"
               role="tab"
               aria-selected={active}
-              aria-label={p.fullLabel}
+              aria-label={p.key === "all" ? t.allPlatforms : p.fullLabel}
               onClick={() => {
                 if (dragState.current.moved) {
                   dragState.current.moved = false;
@@ -775,12 +785,12 @@ export function PlatformMobileBar({
                 setPulse({ key: p.key, token: Date.now() });
                 onSelect(active && p.key !== "all" ? "all" : p.key);
               }}
-              className={`group relative flex h-[76px] w-[54px] shrink-0 snap-center cursor-pointer flex-col items-center justify-start rounded-full border pt-[7px] backdrop-blur-md transition-[transform,box-shadow,border-color,background-color] duration-300 ease-out will-change-transform active:scale-[0.89] sm:h-[82px] sm:w-[58px] ${
-                isSliding && !active ? "scale-[0.95] opacity-90" : ""
+              className={`group relative flex h-[76px] w-[54px] shrink-0 snap-center cursor-pointer flex-col items-center justify-start rounded-full border pt-[7px] transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out active:scale-[0.9] sm:h-[82px] sm:w-[58px] ${
+                isSliding && !active ? "scale-[0.96] opacity-90" : ""
               } ${
                 active
                   ? `${p.activeBorder} ${p.activeBg} -translate-y-[2px] scale-[1.04]`
-                  : "border-white/[0.22] bg-[linear-gradient(165deg,rgba(255,255,255,0.16)_0%,rgba(28,28,34,0.32)_48%,rgba(10,10,14,0.56)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1px_0_rgba(0,0,0,0.38),0_6px_16px_rgba(0,0,0,0.36)] hover:border-white/40"
+                  : "border-white/[0.22] bg-[linear-gradient(165deg,rgba(40,40,48,0.72)_0%,rgba(20,20,26,0.78)_52%,rgba(10,10,14,0.88)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_6px_14px_rgba(0,0,0,0.4)] hover:border-white/40"
               }`}
             >
               {/* Brand-colored expanding click ripple */}
@@ -843,8 +853,8 @@ export function PlatformMobileBar({
         <button
           type="button"
           onClick={() => slideBy(1)}
-          aria-label="Faire glisser vers la droite"
-          className="absolute right-1 top-1/2 z-30 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/45 text-white shadow-[0_4px_12px_rgba(0,0,0,0.45)] backdrop-blur-md transition-transform active:scale-90"
+          aria-label={t.next}
+          className="absolute right-1 top-1/2 z-30 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-[0_4px_12px_rgba(0,0,0,0.45)] transition-transform active:scale-90"
         >
           <ChevronRight className="h-4 w-4" />
         </button>

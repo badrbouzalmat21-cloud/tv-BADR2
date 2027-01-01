@@ -31,11 +31,17 @@
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-body);
-    overscroll-behavior-y: contain;
+    overflow-x: clip;
+  }
+
+  html {
+    scroll-padding-top: 84px;
   }
 
   body {
     min-height: 100vh;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
   }
 
   h1,
@@ -61,11 +67,28 @@
   text-shadow: 0 8px 22px rgba(0, 0, 0, 0.85);
 }
 
-@media (min-width: 769px) {
-  .catalog-card {
-    content-visibility: auto;
-    contain-intrinsic-size: 260px 146px;
-  }
+/* Smooth GPU-friendly rendering on Smart TVs, mobile & desktop */
+.catalog-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 260px 146px;
+  contain: layout style paint;
+}
+
+.catalog-card:focus-visible {
+  outline: 2px solid #e50914;
+  outline-offset: 2px;
+  z-index: 25;
+}
+
+.row-scroller {
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+  contain: layout style;
+}
+
+.row-section {
+  content-visibility: auto;
+  contain-intrinsic-size: 260px;
 }
 
 .theater-overlay.is-fullscreen .theater-top,

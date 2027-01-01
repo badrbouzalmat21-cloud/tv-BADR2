@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Download, Play, Plus, Check, Users } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
 import { getHeroArtwork, upgradePosterWebp } from "../utils/artwork";
+import { translateGenre, UI_COPY, type AppLang } from "../utils/i18n";
 import {
   fetchRichMeta,
   isPlaceholderSynopsis,
@@ -16,6 +17,7 @@ interface DetailsPageProps {
   allItems: CatalogItem[];
   watchlist: string[];
   top10Keys: Set<string>;
+  lang?: AppLang;
   progressMap?: WatchProgressMap;
   onClose: () => void;
   onPlay: (item: CatalogItem, season?: number, episode?: number) => void;
@@ -30,6 +32,7 @@ export function DetailsPage({
   allItems,
   watchlist,
   top10Keys,
+  lang = "fr",
   progressMap,
   onClose,
   onPlay,
@@ -38,6 +41,7 @@ export function DetailsPage({
   onDownload,
   onSearchActor,
 }: DetailsPageProps) {
+  const t = UI_COPY[lang];
   const [selectedSeason, setSelectedSeason] = useState(1);
   const [posterFailed, setPosterFailed] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
@@ -107,22 +111,22 @@ export function DetailsPage({
       className="fixed inset-0 z-[9500] overflow-y-auto bg-[#0b0b0e] text-white"
     >
       {/* Top sticky navigation bar */}
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0b0b0e]/90 px-4 py-3 backdrop-blur-md">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0b0b0e]/95 px-4 py-3">
         <button
           type="button"
           onClick={onClose}
           className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-[#16161d] px-3 text-[0.82rem] font-semibold text-white transition-colors hover:border-white/40"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Retour</span>
+          <span>{t.backShort}</span>
         </button>
         <div className="truncate text-[0.82rem] font-semibold text-zinc-300">
-          {isTv ? "Série" : "Film"} · {item.genre} · {item.year}
+          {isTv ? t.seriesSingular : t.movieSingular} · {translateGenre(item.genre, lang)} · {item.year}
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Fermer la fiche"
+          aria-label={t.details.close}
           className="min-h-[36px] cursor-pointer rounded-lg border border-white/15 bg-[#16161d] px-3 text-sm font-bold text-white transition-colors hover:border-white/40"
         >
           ✕
@@ -193,7 +197,7 @@ export function DetailsPage({
           <div className="flex-1 min-w-0">
             <div className="mb-2.5 flex flex-wrap items-center gap-2 text-[0.76rem] font-semibold">
               <span className="rounded bg-[#e50914] px-2 py-0.5 uppercase tracking-[0.06em] text-white">
-                {isTv ? "Série" : "Film"}
+                {isTv ? t.seriesSingular : t.movieSingular}
               </span>
               <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-amber-400 tabular-nums">
                 ★ {displayRating} / 10
@@ -202,7 +206,7 @@ export function DetailsPage({
                 {item.year}
               </span>
               <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200">
-                {item.genre}
+                {translateGenre(item.genre, lang)}
               </span>
               {(item.runtime || richMeta?.runtime) && (
                 <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
@@ -211,7 +215,7 @@ export function DetailsPage({
               )}
               {isTv && (
                 <span className="rounded border border-white/15 bg-black/50 px-2 py-0.5 text-zinc-200 tabular-nums">
-                  {counts.length} saison{counts.length > 1 ? "s" : ""}
+                  {counts.length} {counts.length > 1 ? t.details.seasons : t.details.seasonSingular}
                 </span>
               )}
               {(item.country || richMeta?.country) && (
@@ -237,7 +241,7 @@ export function DetailsPage({
               </p>
             ) : metaLoading ? (
               <p className="mt-4 text-[0.86rem] text-zinc-400">
-                Chargement du synopsis et des informations…
+                {t.details.loadingMeta}
               </p>
             ) : null}
 
@@ -245,20 +249,20 @@ export function DetailsPage({
               {displayDirector && (
                 <div>
                   <span className="font-semibold text-zinc-400">
-                    {isTv ? "Création / Réal. : " : "Réalisateur : "}
+                    {isTv ? t.details.directorTv : t.details.directorMovie}
                   </span>
                   <span className="font-semibold text-white">{displayDirector}</span>
                 </div>
               )}
               {richMeta?.writers && richMeta.writers.length > 0 && (
                 <div>
-                  <span className="font-semibold text-zinc-400">Scénario : </span>
+                  <span className="font-semibold text-zinc-400">{t.details.writers}</span>
                   <span className="text-zinc-200">{richMeta.writers.join(", ")}</span>
                 </div>
               )}
               {richMeta?.awards && (
                 <div>
-                  <span className="font-semibold text-amber-400/90">Récompenses : </span>
+                  <span className="font-semibold text-amber-400/90">{t.details.awards}</span>
                   <span className="text-zinc-200">{richMeta.awards}</span>
                 </div>
               )}
@@ -268,7 +272,7 @@ export function DetailsPage({
               <div className="mt-4">
                 <div className="mb-1.5 flex items-center gap-1.5 text-[0.76rem] font-bold uppercase tracking-[0.06em] text-zinc-400">
                   <Users className="h-3.5 w-3.5 text-[#e50914]" />
-                  <span>Acteurs principaux</span>
+                  <span>{t.details.cast}</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {displayCast.map((actor) =>
@@ -302,7 +306,7 @@ export function DetailsPage({
                 className="col-span-2 inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border-0 bg-[#e50914] px-5 py-2 text-[0.9rem] font-bold text-white shadow-lg shadow-black/50 transition-colors hover:bg-[#c90812] sm:col-span-1 sm:text-[0.92rem]"
               >
                 <Play className="h-4 w-4 shrink-0 fill-current" />
-                <span>{isTv ? `Regarder S${selectedSeason} E1` : "Regarder"}</span>
+                <span>{isTv ? `${t.watch} S${selectedSeason} E1` : t.watch}</span>
               </button>
               <button
                 type="button"
@@ -310,7 +314,7 @@ export function DetailsPage({
                 className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/25 bg-[#17171f] px-3 py-2 text-[0.84rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:gap-2 sm:px-4 sm:text-[0.88rem]"
               >
                 <Download className="h-4 w-4 shrink-0" />
-                <span>Télécharger</span>
+                <span>{t.download}</span>
               </button>
               <button
                 type="button"
@@ -322,7 +326,7 @@ export function DetailsPage({
                 }`}
               >
                 {isSaved ? <Check className="h-4 w-4 shrink-0" /> : <Plus className="h-4 w-4 shrink-0" />}
-                <span>{isSaved ? "Dans ma liste" : "Ma liste"}</span>
+                <span>{isSaved ? t.inMyList : t.myList}</span>
               </button>
             </div>
           </div>
@@ -334,7 +338,7 @@ export function DetailsPage({
         <section className="mx-auto w-[min(1280px,94%)] py-8">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display m-0 text-[1.25rem] font-extrabold text-white">
-              Épisodes
+              {t.details.episodes}
             </h2>
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
               {counts.map((c, idx) => {
@@ -351,7 +355,7 @@ export function DetailsPage({
                         : "border-white/15 bg-[#15151b] text-zinc-300 hover:border-white/35 hover:text-white"
                     }`}
                   >
-                    Saison {sNum} ({c})
+                    {t.details.season} {sNum} ({c})
                   </button>
                 );
               })}
@@ -377,13 +381,13 @@ export function DetailsPage({
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[0.82rem] font-semibold text-white"
                   >
                     <Play className="h-3.5 w-3.5 shrink-0 fill-[#e50914] text-[#e50914]" />
-                    <span className="truncate">Épisode {ep}</span>
+                    <span className="truncate">{t.details.episode} {ep}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onDownload(item, selectedSeason, ep)}
-                    title={`Télécharger S${selectedSeason} E${ep}`}
-                    aria-label={`Télécharger Saison ${selectedSeason} Épisode ${ep}`}
+                    title={`${t.download} S${selectedSeason} E${ep}`}
+                    aria-label={`${t.download} S${selectedSeason} E${ep}`}
                     className="cursor-pointer rounded border border-white/15 bg-black/50 px-1.5 py-0.5 text-[0.7rem] text-zinc-300 hover:border-[#e50914] hover:text-white"
                   >
                     ⬇
@@ -407,7 +411,7 @@ export function DetailsPage({
       {similarItems.length > 0 && (
         <section className="mx-auto w-[min(1280px,94%)] pb-14 pt-4">
           <h2 className="font-display mb-3.5 text-[1.2rem] font-extrabold text-white sm:text-[1.35rem]">
-            Dans le même genre · {item.genre}
+            {t.details.similar} · {translateGenre(item.genre, lang)}
           </h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {similarItems.map((sim) => (
@@ -419,6 +423,7 @@ export function DetailsPage({
                 }
                 isRecent={sim.year >= 2022}
                 isSaved={watchlist.includes(sim.id)}
+                lang={lang}
                 progressEntry={progressMap?.[`${sim.type}:${sim.id}`]}
                 onPlay={onPlay}
                 onInfo={onSelectItem}

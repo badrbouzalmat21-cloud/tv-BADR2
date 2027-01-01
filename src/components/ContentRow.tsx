@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { CatalogItem } from "../data/catalog";
+import { UI_COPY, type AppLang } from "../utils/i18n";
 import type { WatchProgressMap } from "../utils/watchProgress";
 import { LandscapeCard } from "./LandscapeCard";
 
@@ -8,6 +9,7 @@ interface ContentRowProps {
   items: CatalogItem[];
   watchlist: string[];
   top10Keys: Set<string>;
+  lang?: AppLang;
   progressMap?: WatchProgressMap;
   rankMap?: Map<string, number>;
   onPlay: (item: CatalogItem, season?: number, episode?: number) => void;
@@ -19,11 +21,12 @@ interface ContentRowProps {
 
 const TOTAL_DASHES = 4;
 
-export function ContentRow({
+export const ContentRow = memo(function ContentRow({
   title,
   items,
   watchlist,
   top10Keys,
+  lang = "fr",
   progressMap,
   rankMap,
   onPlay,
@@ -32,7 +35,9 @@ export function ContentRow({
   onDownload,
   onSeeAll,
 }: ContentRowProps) {
+  const t = UI_COPY[lang];
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
   const [activePage, setActivePage] = useState(0);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
@@ -41,28 +46,35 @@ export function ContentRow({
     const el = scrollerRef.current;
     if (!el) return;
 
-    const sync = () => {
+    const runSync = () => {
+      rafRef.current = null;
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-      setCanScrollLeft(el.scrollLeft > 8);
-      setCanScrollRight(el.scrollLeft < maxScroll - 8);
-      if (maxScroll <= 0) {
-        setActivePage(0);
-      } else {
-        const ratio = el.scrollLeft / maxScroll;
-        const page = Math.min(
-          TOTAL_DASHES - 1,
-          Math.max(0, Math.round(ratio * (TOTAL_DASHES - 1)))
-        );
-        setActivePage(page);
-      }
+      const nextLeft = el.scrollLeft > 8;
+      const nextRight = el.scrollLeft < maxScroll - 8;
+      const nextPage =
+        maxScroll <= 0
+          ? 0
+          : Math.min(
+              TOTAL_DASHES - 1,
+              Math.max(0, Math.round((el.scrollLeft / maxScroll) * (TOTAL_DASHES - 1)))
+            );
+      setCanScrollLeft((prev) => (prev === nextLeft ? prev : nextLeft));
+      setCanScrollRight((prev) => (prev === nextRight ? prev : nextRight));
+      setActivePage((prev) => (prev === nextPage ? prev : nextPage));
     };
 
-    sync();
-    el.addEventListener("scroll", sync, { passive: true });
-    window.addEventListener("resize", sync);
+    const onScrollOrResize = () => {
+      if (rafRef.current !== null) return;
+      rafRef.current = window.requestAnimationFrame(runSync);
+    };
+
+    runSync();
+    el.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
     return () => {
-      el.removeEventListener("scroll", sync);
-      window.removeEventListener("resize", sync);
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      el.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
     };
   }, [items.length]);
 
@@ -87,10 +99,10 @@ export function ContentRow({
   };
 
   return (
-    <section className="group/row mx-auto w-[min(1440px,96%)] pt-6 sm:pt-7">
-      {/* Row header with bold title left & pagination dashes right (matching screenshots) */}
+    <section className="row-section group/row mx-auto w-[min(1440px,96%)] pt-6 sm:pt-7">
+      {/* Row header with bold title left & pagination dashes right */}
       <div className="mb-2.5 flex items-center justify-between gap-3 sm:mb-3">
-        <div className="flex items-baseline gap-3 min-w-0">
+        <div className="flex min-w-0 items-baseline gap-3">
           <h2 className="font-display m-0 truncate text-[1.15rem] font-extrabold tracking-[-0.03em] text-white sm:text-[1.38rem]">
             {title}
           </h2>
@@ -100,12 +112,11 @@ export function ContentRow({
               onClick={onSeeAll}
               className="hidden shrink-0 cursor-pointer border-0 bg-transparent p-0 text-[0.76rem] font-semibold text-zinc-400 transition-colors hover:text-white sm:inline-block"
             >
-              Tout voir ›
+              {t.seeAll}
             </button>
           )}
         </div>
 
-        {/* Dash pagination bars matching screenshots */}
         {items.length > 3 && (
           <div className="flex shrink-0 items-center gap-[3px]" aria-label={`Pages ${title}`}>
             {Array.from({ length: TOTAL_DASHES }, (_, i) => {
@@ -132,7 +143,7 @@ export function ContentRow({
           <button
             type="button"
             onClick={() => scrollByPage(-1)}
-            aria-label={`Défiler ${title} vers la gauche`}
+            aria-label={`${title} ←`}
             className="absolute inset-y-0 left-0 z-20 hidden w-10 cursor-pointer items-center justify-center rounded-l-[8px] border-0 bg-gradient-to-r from-black/85 to-transparent text-2xl font-bold text-white opacity-0 transition-opacity hover:from-black/95 group-hover/row:opacity-100 md:flex"
           >
             ‹
@@ -141,7 +152,7 @@ export function ContentRow({
 
         <div
           ref={scrollerRef}
-          className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-2 sm:gap-3"
+          className="no-scrollbar row-scroller flex snap-x snap-proximity gap-2.5 overflow-x-auto pb-2 sm:gap-3"
         >
           {items.map((item) => {
             const key = `${item.type}:${item.id}`;
@@ -159,6 +170,7 @@ export function ContentRow({
                 isTop10={isTop10}
                 isRecent={isRecent}
                 isSaved={watchlist.includes(item.id)}
+                lang={lang}
                 progressEntry={progressMap?.[key]}
                 rankNumber={rankNumber}
                 onPlay={onPlay}
@@ -175,7 +187,7 @@ export function ContentRow({
           <button
             type="button"
             onClick={() => scrollByPage(1)}
-            aria-label={`Défiler ${title} vers la droite`}
+            aria-label={`${title} →`}
             className="absolute inset-y-0 right-0 z-20 hidden w-10 cursor-pointer items-center justify-center rounded-r-[8px] border-0 bg-gradient-to-l from-black/85 to-transparent text-2xl font-bold text-white opacity-0 transition-opacity hover:from-black/95 group-hover/row:opacity-100 md:flex"
           >
             ›
@@ -184,4 +196,4 @@ export function ContentRow({
       </div>
     </section>
   );
-}
+});

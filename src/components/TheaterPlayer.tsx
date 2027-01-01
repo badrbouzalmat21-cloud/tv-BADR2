@@ -45,6 +45,7 @@ import {
   type WatchProgressMap,
 } from "../utils/watchProgress";
 import { BrandLogo, TbWatermark } from "./BrandLogo";
+import { translateGenre, UI_COPY, type AppLang } from "../utils/i18n";
 
 interface TheaterPlayerProps {
   item: CatalogItem | null;
@@ -54,6 +55,7 @@ interface TheaterPlayerProps {
   activeServer: string;
   activeSubLang: string;
   shieldMode: ShieldMode;
+  lang?: AppLang;
   progressMap?: WatchProgressMap;
   onSeasonChange: (season: number) => void;
   onEpisodeChange: (episode: number) => void;
@@ -147,6 +149,7 @@ export function TheaterPlayer({
   activeServer,
   activeSubLang,
   shieldMode,
+  lang = "fr",
   progressMap,
   onSeasonChange,
   onEpisodeChange,
@@ -159,6 +162,7 @@ export function TheaterPlayer({
   onClose,
 }: TheaterPlayerProps) {
   void onShieldModeCycle;
+  const t = UI_COPY[lang];
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -1159,7 +1163,7 @@ export function TheaterPlayer({
         ? activeFrameLabel
         : "Cobalt";
 
-  const metaParts = [isTv ? "Série" : "Film", item.year, item.genre, `★ ${item.rating}`];
+  const metaParts = [isTv ? t.seriesSingular : t.movieSingular, item.year, translateGenre(item.genre, lang), `★ ${item.rating}`];
   if (isTv) metaParts.push(`S${season} · E${episode}`);
   if (item.runtime) metaParts.push(item.runtime);
   metaParts.push(activeProviderLabel);
@@ -1171,7 +1175,7 @@ export function TheaterPlayer({
       ref={overlayRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Lecteur vidéo"
+      aria-label={t.player.aria}
       className={`theater-overlay fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col overflow-hidden bg-black ${
         isFullscreen ? "is-fullscreen" : ""
       } ${isCinejoy ? "is-native-video" : ""}`}
@@ -1182,11 +1186,11 @@ export function TheaterPlayer({
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Retour"
+            aria-label={t.backShort}
             className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-white/30 hover:bg-white/12 sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-lg sm:px-3"
           >
             <ArrowLeft className="h-[18px] w-[18px] sm:h-4 sm:w-4" />
-            <span className="hidden text-[0.8rem] font-semibold sm:inline">Retour</span>
+            <span className="hidden text-[0.8rem] font-semibold sm:inline">{t.backShort}</span>
           </button>
           <div className="min-w-0 flex-1">
             <div className="font-display truncate text-[0.9rem] font-bold tracking-[-0.02em] text-white sm:text-[1rem]">
@@ -1209,11 +1213,11 @@ export function TheaterPlayer({
               type="button"
               onClick={() => setEpisodesOpen((prev) => !prev)}
               aria-expanded={episodesOpen}
-              aria-label="Ouvrir la liste des épisodes"
+              aria-label={t.details.episodes}
               className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#ff4d57]/60 bg-gradient-to-b from-[#f01925] to-[#b5060f] px-3 py-1.5 text-[0.78rem] font-bold tracking-[-0.01em] text-white shadow-[0_6px_22px_rgba(229,9,20,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-all duration-150 hover:from-[#ff2532] hover:to-[#c90812] active:scale-[0.97] sm:gap-2 sm:px-5 sm:text-[0.86rem]"
             >
               <ListVideo className="h-4 w-4 shrink-0 stroke-[2.2]" />
-              <span>Episodes</span>
+              <span>{t.details.episodes}</span>
             </button>
           )}
 
@@ -1221,29 +1225,27 @@ export function TheaterPlayer({
             <button
               type="button"
               onClick={handleNextServer}
-              title="Passer rapidement au serveur suivant si celui-ci ne charge pas"
               className="hidden min-h-[36px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] border border-[#30303b] bg-[#17171d] px-2.5 py-1 text-[0.78rem] font-semibold text-white transition-colors hover:border-[#e50914] sm:inline-flex"
             >
               <SkipForward className="h-3.5 w-3.5 shrink-0" />
-              <span>Serveur suivant</span>
+              <span>{t.player.nextServer}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={handleDownloadClick}
-            aria-label="Télécharger"
-            title="Liens de téléchargement (Direct / Magnet sans pub)"
+            aria-label={t.download}
             className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[7px] sm:border-[#30303b] sm:bg-[#17171d] sm:px-2.5 sm:text-[0.78rem] sm:font-semibold"
           >
             <Download className="h-4 w-4 shrink-0" />
-            <span className="hidden sm:inline">Télécharger</span>
+            <span className="hidden sm:inline">{t.download}</span>
           </button>
 
           <button
             type="button"
             onClick={toggleFullscreen}
-            aria-label={isFullscreen ? "Quitter le plein écran" : "Plein écran"}
+            aria-label={isFullscreen ? t.player.exitFullscreen : t.player.fullscreen}
             className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition-colors hover:border-zinc-500 sm:h-9 sm:w-auto sm:gap-1.5 sm:rounded-[7px] sm:border-[#30303b] sm:bg-[#17171d] sm:px-2.5 sm:text-[0.78rem] sm:font-semibold"
           >
             {isFullscreen ? (
@@ -1251,7 +1253,7 @@ export function TheaterPlayer({
             ) : (
               <Maximize2 className="h-4 w-4 shrink-0" />
             )}
-            <span className="hidden sm:inline">{isFullscreen ? "Quitter" : "Plein écran"}</span>
+            <span className="hidden sm:inline">{isFullscreen ? t.player.exitShort : t.player.fullscreen}</span>
           </button>
         </div>
       </div>
@@ -1273,14 +1275,14 @@ export function TheaterPlayer({
           <button
             type="button"
             onClick={toggleFullscreen}
-            aria-label="Quitter le plein écran"
-            className={`absolute left-1/2 top-3 z-[60] -translate-x-1/2 rounded-full border border-white/25 bg-black/55 px-3.5 py-1.5 text-[0.76rem] font-semibold text-white/90 shadow-lg backdrop-blur-md transition-opacity duration-300 hover:border-[#e50914] hover:bg-[#e50914] hover:text-white ${
+            aria-label={t.player.exitFullscreen}
+            className={`absolute left-1/2 top-3 z-[60] -translate-x-1/2 rounded-full border border-white/25 bg-black/70 px-3.5 py-1.5 text-[0.76rem] font-semibold text-white/90 shadow-lg transition-opacity duration-300 hover:border-[#e50914] hover:bg-[#e50914] hover:text-white ${
               fsExitVisible
                 ? "cursor-pointer opacity-85 hover:opacity-100"
                 : "pointer-events-none opacity-0"
             }`}
           >
-            Quitter plein écran
+            {t.player.exitFullscreen}
           </button>
         )}
 
@@ -1320,17 +1322,15 @@ export function TheaterPlayer({
             {cjError !== null && (
               <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3.5 overflow-y-auto bg-[#070709] px-5 py-6 text-center">
                 <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e50914]/45 bg-[#e50914]/10 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-[#ff4d57]">
-                  <span>Contenu indisponible</span>
+                  <span>{t.player.unavailable}</span>
                 </div>
                 <div className="font-display max-w-[640px] text-[clamp(1.15rem,4.4vw,1.65rem)] font-extrabold leading-tight text-white">
                   {item.title}
                   {isTv ? ` — S${pad2(season)} E${pad2(episode)}` : ""}
                 </div>
                 <p className="m-0 max-w-[460px] text-[0.84rem] leading-relaxed text-zinc-400">
-                  {isTv
-                    ? "Cette série ou cet épisode n'est plus disponible pour le moment."
-                    : "Ce film n'est plus disponible pour le moment."}
-                  {" "}Vous pouvez essayer une autre source ou revenir au catalogue.
+                  {isTv ? t.player.unavailableTv : t.player.unavailableMovie}{" "}
+                  {t.player.unavailableHint}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
                   <button
@@ -1339,7 +1339,7 @@ export function TheaterPlayer({
                     className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-full border border-emerald-500/50 bg-emerald-600/20 px-5 text-[0.84rem] font-bold text-emerald-200 transition-colors hover:bg-emerald-600/35"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
-                    <span>Essayer Source 2</span>
+                    <span>{t.player.trySource2}</span>
                   </button>
                   <button
                     type="button"
@@ -1347,7 +1347,7 @@ export function TheaterPlayer({
                     className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.08] px-5 text-[0.84rem] font-bold text-white transition-colors hover:bg-white/[0.16]"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
-                    <span>Essayer Source 3</span>
+                    <span>{t.player.trySource3}</span>
                   </button>
                   <button
                     type="button"
@@ -1355,7 +1355,7 @@ export function TheaterPlayer({
                     className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/15 bg-transparent px-5 text-[0.84rem] font-semibold text-zinc-300 transition-colors hover:border-white/35 hover:text-white"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    <span>Retour</span>
+                    <span>{t.backShort}</span>
                   </button>
                 </div>
               </div>
@@ -1363,7 +1363,7 @@ export function TheaterPlayer({
             {cjLoading && cjError === null && (
               <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/80 text-zinc-300">
                 <div className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-emerald-500" />
-                <span className="text-[0.8rem]">Chargement du flux…</span>
+                <span className="text-[0.8rem]">{t.player.loadingStream}</span>
               </div>
             )}
           </>
@@ -1373,7 +1373,7 @@ export function TheaterPlayer({
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-zinc-400">
                 <div className="h-7 w-7 animate-spin rounded-full border-2 border-zinc-700 border-t-[#e50914]" />
                 <span className="text-[0.8rem]">
-                  Chargement {activeProviderLabel}…
+                  {t.player.loading} {activeProviderLabel}…
                 </span>
               </div>
             )}
@@ -1535,12 +1535,11 @@ export function TheaterPlayer({
       <div className="theater-bottom flex shrink-0 flex-col gap-2 border-t border-white/[0.08] bg-[#09090d] px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap">
           <span className="mr-0.5 hidden text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:inline sm:text-[0.72rem]">
-            Lecteur
+            {t.player.playerLabel}
           </span>
           <button
             type="button"
             onClick={() => onProviderChange("p3")}
-            title="Source 1 — lecteur intégré (sans publicité)"
             className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
               activeProvider === "p3"
                 ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
@@ -1560,13 +1559,12 @@ export function TheaterPlayer({
                   : "bg-emerald-500/15 text-emerald-300"
               }`}
             >
-              Aucune ads
+              {t.player.noAds}
             </span>
           </button>
           <button
             type="button"
             onClick={() => onProviderChange("p2")}
-            title="Source 2 — Cobalt (sans publicité)"
             className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
               activeProvider === "p2"
                 ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
@@ -1586,13 +1584,12 @@ export function TheaterPlayer({
                   : "bg-emerald-500/15 text-emerald-300"
               }`}
             >
-              Aucune ads
+              {t.player.noAds}
             </span>
           </button>
           <button
             type="button"
             onClick={() => onProviderChange("p1")}
-            title="Source 3 (sans publicité)"
             className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
               activeProvider === "p1"
                 ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
@@ -1612,7 +1609,7 @@ export function TheaterPlayer({
                   : "bg-emerald-500/15 text-emerald-300"
               }`}
             >
-              Aucune ads
+              {t.player.noAds}
             </span>
           </button>
 
@@ -1620,16 +1617,14 @@ export function TheaterPlayer({
             <button
               type="button"
               onClick={handleNextServer}
-              title="Passer rapidement au serveur suivant"
               className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[0.74rem] font-semibold text-zinc-100 active:bg-white/15 sm:hidden"
             >
               <SkipForward className="h-3.5 w-3.5 shrink-0" />
-              <span>Suivant</span>
+              <span>{t.player.nextShort}</span>
             </button>
           )}
 
           <span
-            title="Anti-pub ON · Strict actif en permanence"
             className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/45 bg-emerald-950/50 px-2.5 py-1 text-[0.72rem] font-semibold text-emerald-300 sm:gap-1.5 sm:text-[0.76rem]"
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
@@ -1648,20 +1643,16 @@ export function TheaterPlayer({
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
             <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
               <Subtitles className="h-3.5 w-3.5 text-zinc-500" />
-              <span>Sous-titres</span>
+              <span>{t.player.subtitles}</span>
             </span>
-            <span
-              title="Sous-titres arabes activés automatiquement sur Source 1"
-              className="inline-flex min-h-[32px] shrink-0 items-center rounded-[7px] border border-emerald-500/45 bg-emerald-950/45 px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-200"
-            >
+            <span className="inline-flex min-h-[32px] shrink-0 items-center rounded-[7px] border border-emerald-500/45 bg-emerald-950/45 px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-200">
               العربية · AR
             </span>
             {cjSubOptions.length > 1 && (
               <select
                 value={cjSubIdx}
                 onChange={(e) => handleSelectSubOption(Number(e.target.value))}
-                aria-label="Choix de sous-titres"
-                title={`Choisir parmi les ${cjSubOptions.length} sous-titres ${cjSubLangResolved.toUpperCase()} disponibles`}
+                aria-label={t.player.subtitles}
                 className="min-h-[32px] max-w-[230px] shrink-0 cursor-pointer rounded-[7px] border border-emerald-500/40 bg-[#17171d] px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-100 outline-none transition-colors hover:border-emerald-400 focus:border-emerald-400"
               >
                 {cjSubOptions.map((opt, idx) => (
@@ -1681,14 +1672,14 @@ export function TheaterPlayer({
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
             <span className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 text-[0.74rem] font-medium text-zinc-400">
               <Subtitles className="h-3.5 w-3.5 text-zinc-500" />
-              <span>Sous-titres : menu CC du lecteur</span>
+              <span>{t.player.ccHint}</span>
             </span>
           </div>
         ) : (
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
             <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
               <Server className="h-3.5 w-3.5 text-zinc-500" />
-              <span>Serveur</span>
+              <span>{t.player.server}</span>
             </span>
             {FRAME_SERVERS.map((srv) => {
               const isActive = srv.id === activeServer;
@@ -1700,7 +1691,6 @@ export function TheaterPlayer({
                     onProviderChange("p1");
                     onServerChange(srv.id);
                   }}
-                  title={`Source 3 — ${srv.label}`}
                   className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
                     isActive
                       ? "border-emerald-500 bg-emerald-600 text-white"

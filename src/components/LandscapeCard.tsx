@@ -1,6 +1,7 @@
 import { memo, useState } from "react";
 import { Info } from "lucide-react";
 import type { CatalogItem } from "../data/catalog";
+import { translateGenre, UI_COPY, type AppLang } from "../utils/i18n";
 import { fallbackGradient } from "../utils/stream";
 import type { WatchProgressEntry } from "../utils/watchProgress";
 
@@ -9,6 +10,7 @@ interface LandscapeCardProps {
   isTop10: boolean;
   isRecent: boolean;
   isSaved: boolean;
+  lang?: AppLang;
   progressEntry?: WatchProgressEntry;
   rankNumber?: number;
   className?: string;
@@ -23,6 +25,7 @@ export const LandscapeCard = memo(function LandscapeCard({
   isTop10,
   isRecent,
   isSaved,
+  lang = "fr",
   progressEntry,
   rankNumber,
   className = "",
@@ -32,6 +35,7 @@ export const LandscapeCard = memo(function LandscapeCard({
   onDownload,
 }: LandscapeCardProps) {
   void isRecent;
+  const t = UI_COPY[lang];
   const [imgFailed, setImgFailed] = useState(false);
   const hasPoster = Boolean(item.posterUrl && !imgFailed);
   const progressPct = progressEntry
@@ -42,7 +46,7 @@ export const LandscapeCard = memo(function LandscapeCard({
 
   const metaLine = [
     item.year,
-    item.genre,
+    translateGenre(item.genre, lang),
     item.type === "tv"
       ? `${item.seasons || 1} S.`
       : item.runtime || "",
@@ -50,43 +54,38 @@ export const LandscapeCard = memo(function LandscapeCard({
 
   return (
     <article
+      role="button"
+      tabIndex={0}
       onClick={() => onPlay(item, resumeSeason, resumeEpisode)}
-      className={`catalog-card group relative aspect-[16/9] cursor-pointer overflow-hidden rounded-[8px] border border-white/[0.08] bg-[#121216] transition-all duration-200 hover:z-20 hover:scale-[1.04] hover:border-white/35 hover:shadow-[0_18px_38px_rgba(0,0,0,0.82)] ${className}`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onPlay(item, resumeSeason, resumeEpisode);
+        }
+      }}
+      className={`catalog-card group relative aspect-[16/9] cursor-pointer overflow-hidden rounded-[8px] border border-white/[0.08] bg-[#121216] transition-[transform,border-color] duration-150 hover:z-20 hover:scale-[1.03] hover:border-white/35 ${className}`}
     >
-      {/* Dynamic color base */}
+      {/* Lightweight ambient gradient base (replaces heavy per-card blur-md duplicate <img>) */}
       <div
         className="absolute inset-0"
         style={{ background: fallbackGradient(item) }}
       />
 
-      {/* Blurred ambient widescreen fill from poster */}
+      {/* Single sharp poster art blended cleanly onto right side */}
       {hasPoster && (
         <img
           src={item.posterUrl}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full scale-125 object-cover object-center opacity-50 blur-md brightness-75 transition-transform duration-300 group-hover:scale-[1.32]"
-        />
-      )}
-
-      {/* Sharp poster art blended smoothly onto right side */}
-      {hasPoster && (
-        <img
-          src={item.posterUrl}
-          alt={`Affiche de ${item.title}`}
+          alt={item.title}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          className="absolute inset-y-0 right-0 h-full w-[58%] object-cover object-[center_22%] transition-transform duration-300 group-hover:scale-[1.04]"
+          className="absolute inset-y-0 right-0 h-full w-[66%] object-cover object-[center_22%]"
           style={{
             maskImage:
-              "linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.7) 26%, black 52%, black 100%)",
+              "linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.72) 24%, black 52%, black 100%)",
             WebkitMaskImage:
-              "linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.7) 26%, black 52%, black 100%)",
+              "linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.72) 24%, black 52%, black 100%)",
           }}
         />
       )}
@@ -96,21 +95,14 @@ export const LandscapeCard = memo(function LandscapeCard({
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "linear-gradient(90deg, rgba(8,8,10,0.92) 0%, rgba(8,8,10,0.68) 44%, rgba(8,8,10,0.12) 100%)",
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "linear-gradient(180deg, rgba(8,8,10,0.12) 0%, transparent 45%, rgba(8,8,10,0.88) 100%)",
+            "linear-gradient(90deg, rgba(8,8,10,0.92) 0%, rgba(8,8,10,0.68) 44%, rgba(8,8,10,0.08) 100%), linear-gradient(180deg, rgba(8,8,10,0.08) 0%, transparent 45%, rgba(8,8,10,0.88) 100%)",
         }}
       />
 
       {/* TOP 10 corner ribbon badge */}
       {isTop10 && (
         <div
-          className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex flex-col items-center justify-center rounded-[3px] bg-[#e50914] px-[5px] py-[2px] text-center shadow-md shadow-black/50 transition-opacity duration-150 group-hover:opacity-0 sm:group-hover:opacity-0"
+          className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex flex-col items-center justify-center rounded-[3px] bg-[#e50914] px-[5px] py-[2px] text-center shadow-sm shadow-black/50 transition-opacity duration-150 sm:group-hover:opacity-0"
           aria-label={rankNumber ? `Top ${rankNumber}` : "Top 10"}
         >
           <span className="text-[7px] font-black leading-[1] tracking-[0.04em] text-white">
@@ -122,7 +114,7 @@ export const LandscapeCard = memo(function LandscapeCard({
         </div>
       )}
 
-      {/* Mobile quick buttons (top-right, visible on touch) */}
+      {/* Mobile quick buttons (no backdrop-blur inside scrolling lists for 60fps TV/mobile scroll) */}
       <div className="absolute right-1.5 top-1.5 z-20 flex items-center gap-1 sm:hidden">
         <button
           type="button"
@@ -130,8 +122,8 @@ export const LandscapeCard = memo(function LandscapeCard({
             e.stopPropagation();
             onInfo(item);
           }}
-          aria-label={`Infos sur ${item.title}`}
-          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-white/25 bg-black/75 text-white backdrop-blur-sm"
+          aria-label={`${t.infoShort} ${item.title}`}
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-white/25 bg-black/80 text-white"
         >
           <Info className="h-3.5 w-3.5" />
         </button>
@@ -141,11 +133,11 @@ export const LandscapeCard = memo(function LandscapeCard({
             e.stopPropagation();
             onToggleSave(item.id);
           }}
-          aria-label={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
-          className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border text-[0.72rem] font-bold backdrop-blur-sm ${
+          aria-label={isSaved ? t.removeListAria : t.addListAria}
+          className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border text-[0.72rem] font-bold ${
             isSaved
               ? "border-[#e50914] bg-[#e50914] text-white"
-              : "border-white/25 bg-black/75 text-white"
+              : "border-white/25 bg-black/80 text-white"
           }`}
         >
           {isSaved ? "✓" : "+"}
@@ -156,17 +148,17 @@ export const LandscapeCard = memo(function LandscapeCard({
             e.stopPropagation();
             onDownload(item);
           }}
-          aria-label={`Télécharger ${item.title}`}
-          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-white/25 bg-black/75 text-[0.72rem] font-bold text-white backdrop-blur-sm"
+          aria-label={`${t.download} ${item.title}`}
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] border border-white/25 bg-black/80 text-[0.72rem] font-bold text-white"
         >
           ⬇
         </button>
       </div>
 
-      {/* Default title & metadata overlay (fades out on desktop hover) */}
+      {/* Default title & metadata overlay */}
       <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end p-2.5 pr-3 pb-3 transition-opacity duration-150 sm:p-3 sm:pb-3.5 sm:group-hover:opacity-0">
         <div className="max-w-[74%]">
-          <h3 className="font-display m-0 line-clamp-2 text-[0.88rem] font-bold leading-[1.12] tracking-[-0.02em] text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-[1rem]">
+          <h3 className="font-display m-0 line-clamp-2 text-[0.88rem] font-bold leading-[1.12] tracking-[-0.02em] text-white sm:text-[1rem]">
             {item.title}
           </h3>
           <div className="mt-1 flex items-center gap-1.5 text-[0.68rem] font-medium tracking-[0.01em] text-zinc-200/90 tabular-nums">
@@ -176,29 +168,30 @@ export const LandscapeCard = memo(function LandscapeCard({
             {item.type === "tv" && (
               <>
                 <span>·</span>
-                <span className="uppercase tracking-[0.04em] text-zinc-300">Série</span>
+                <span className="uppercase tracking-[0.04em] text-zinc-300">
+                  {t.seriesSingular}
+                </span>
               </>
             )}
           </div>
         </div>
       </div>
 
-
       {/* Watch progress timeline bar for started/watched movies & series */}
       {progressPct > 0 && (
         <div
-          aria-label={`Progression ${progressPct}%`}
+          aria-label={`${progressPct}%`}
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3.5px] bg-white/25"
         >
           <div
-            className="h-full bg-gradient-to-r from-[#ff2a36] to-[#e50914] shadow-[0_0_8px_rgba(229,9,20,0.85)] transition-[width] duration-300"
+            className="h-full bg-gradient-to-r from-[#ff2a36] to-[#e50914]"
             style={{ width: `${progressPct}%` }}
           />
         </div>
       )}
 
-      {/* Rich Desktop Hover Info Overlay */}
-      <div className="pointer-events-none absolute inset-0 z-20 hidden flex-col justify-between bg-[#0a0a0f]/92 p-2.5 opacity-0 backdrop-blur-[4px] transition-opacity duration-200 sm:flex sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
+      {/* Rich Desktop Hover Info Overlay (no backdrop-blur for smooth scrolling) */}
+      <div className="pointer-events-none absolute inset-0 z-20 hidden flex-col justify-between bg-[#0a0a0f]/95 p-2.5 opacity-0 transition-opacity duration-150 sm:flex sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
         <div className="min-h-0">
           <div className="flex items-start justify-between gap-1.5">
             <h3 className="font-display m-0 line-clamp-1 text-[0.9rem] font-extrabold leading-tight tracking-[-0.02em] text-white">
@@ -217,7 +210,7 @@ export const LandscapeCard = memo(function LandscapeCard({
                 <span className="font-semibold text-[#ff4d57]">
                   {item.type === "tv"
                     ? `S${resumeSeason} E${resumeEpisode} · ${progressPct}%`
-                    : `Vu ${progressPct}%`}
+                    : `${t.watched} ${progressPct}%`}
                 </span>
               </>
             )}
@@ -236,7 +229,9 @@ export const LandscapeCard = memo(function LandscapeCard({
           )}
           {item.cast && item.cast.length > 0 && (
             <p className="mt-1 truncate text-[0.6rem] text-zinc-400">
-              <span className="font-semibold text-zinc-300">Avec :</span>{" "}
+              <span className="font-semibold text-zinc-300">
+                {lang === "en" ? "Cast:" : "Avec :"}
+              </span>{" "}
               {item.cast.slice(0, 2).join(", ")}
             </p>
           )}
@@ -252,7 +247,7 @@ export const LandscapeCard = memo(function LandscapeCard({
             className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[5px] border-0 bg-[#e50914] px-2 text-[0.68rem] font-bold text-white transition-colors hover:bg-[#c90812]"
           >
             <span>▶</span>
-            <span>{progressPct > 0 ? "Reprendre" : "Lire"}</span>
+            <span>{progressPct > 0 ? t.resume : t.playShort}</span>
           </button>
           <button
             type="button"
@@ -263,7 +258,7 @@ export const LandscapeCard = memo(function LandscapeCard({
             className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[5px] border border-white/25 bg-white/10 px-2 text-[0.68rem] font-semibold text-white transition-colors hover:border-white/55 hover:bg-white/20"
           >
             <Info className="h-3 w-3" />
-            <span>Infos</span>
+            <span>{t.infoShort}</span>
           </button>
           <button
             type="button"
@@ -271,8 +266,8 @@ export const LandscapeCard = memo(function LandscapeCard({
               e.stopPropagation();
               onToggleSave(item.id);
             }}
-            aria-label={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
-            title={isSaved ? "Retirer de ma liste" : "Ajouter à ma liste"}
+            aria-label={isSaved ? t.removeListAria : t.addListAria}
+            title={isSaved ? t.removeListAria : t.addListAria}
             className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border text-[0.72rem] font-bold transition-colors ${
               isSaved
                 ? "border-[#e50914] bg-[#e50914] text-white"
@@ -287,8 +282,8 @@ export const LandscapeCard = memo(function LandscapeCard({
               e.stopPropagation();
               onDownload(item);
             }}
-            aria-label={`Télécharger ${item.title}`}
-            title="Télécharger"
+            aria-label={`${t.download} ${item.title}`}
+            title={t.download}
             className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-white/25 bg-black/60 text-[0.7rem] font-bold text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914]"
           >
             ⬇
