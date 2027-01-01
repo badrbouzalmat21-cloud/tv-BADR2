@@ -91,11 +91,11 @@ export function sanitizeExternalUrl(raw: unknown): string {
 
 export function shouldSandboxIframe(
   _mode: ShieldMode,
-  provider: "p1" | "p2" | "p3"
+  provider: "p2" | "p3" | "p4"
 ): boolean {
   // Source 1 (Cinejoy/vedge) uses a native <video> element, never an iframe
   if (provider === "p3") return false;
-  // Anti-pub stays permanently ON: Source 2 (Cobalt) and Source 3 (frameXTV) are always sandboxed
+  // Anti-pub stays permanently ON: Source 2 and Source 3 embeds are always sandboxed
   return true;
 }
 

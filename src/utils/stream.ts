@@ -53,7 +53,33 @@ export function itemMatchesQuery(item: CatalogItem, rawQuery: string): boolean {
   return false;
 }
 
-export type PlayerProvider = "p1" | "p2" | "p3";
+export type PlayerProvider = "p2" | "p3" | "p4";
+
+export function buildSource4ContentUrl(
+  id: string,
+  season: number | "",
+  episode: number | ""
+): string {
+  const eid = encodeURIComponent(id);
+  const isTv = Boolean(season && episode);
+  if (isTv) {
+    return `https://cdn.hls.lol/content/tv/${eid}/${encodeURIComponent(season || 1)}/${encodeURIComponent(episode || 1)}`;
+  }
+  return `https://cdn.hls.lol/content/movie/${eid}`;
+}
+
+export function buildSource4EmbedUrl(
+  id: string,
+  season: number | "",
+  episode: number | ""
+): string {
+  const eid = encodeURIComponent(id);
+  const isTv = Boolean(season && episode);
+  const base = isTv
+    ? `https://cinesrc.st/embed/tv/${eid}?s=${encodeURIComponent(season || 1)}&e=${encodeURIComponent(episode || 1)}&`
+    : `https://cinesrc.st/embed/movie/${eid}?`;
+  return `${base}autoplay=true&autonext=false&continueprompt=false&color=%23FFD700`;
+}
 
 export function buildCobaltUrl(
   id: string,
@@ -77,7 +103,8 @@ export function buildPlayerUrl(
   subLang: string,
   imdbId?: string
 ): string {
-  const eid = encodeURIComponent(id);
+  void server;
+  void subLang;
   const isTv = Boolean(season && episode);
   if (provider === "p3") {
     const cleanImdb = (imdbId ?? "").trim();
@@ -87,28 +114,10 @@ export function buildPlayerUrl(
     }
     return `https://vedge.cursed.st/movie/${encodeURIComponent(cleanImdb)}/master.m3u8`;
   }
-  if (provider === "p2") {
-    return buildCobaltUrl(id, isTv ? season : "", isTv ? episode : "");
+  if (provider === "p4") {
+    return buildSource4EmbedUrl(id, isTv ? season : "", isTv ? episode : "");
   }
-  const path = isTv
-    ? `/embed/${eid}/${encodeURIComponent(season)}/${encodeURIComponent(episode)}`
-    : `/embed/${eid}`;
-  const params = new URLSearchParams({
-    autoplay: "1",
-    muted: "0",
-    t: "0",
-    speed: "1",
-    controls: "1",
-    progress: "1",
-    skipIntro: "1",
-  });
-  if (isTv) {
-    params.set("episodeSelector", "1");
-    params.set("nextEpisode", "1");
-  }
-  if (subLang !== "off") params.set("defaultSub", subLang);
-  if (server) params.set("server", server);
-  return `https://framextv.app${path}?${params.toString()}`;
+  return buildCobaltUrl(id, isTv ? season : "", isTv ? episode : "");
 }
 
 export function tvEpisodeCounts(item: CatalogItem): number[] {

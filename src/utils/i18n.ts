@@ -175,7 +175,7 @@ export const UI_COPY = {
         },
         {
           title: "Changer de Source (Films & Séries)",
-          text: "Si un film ou un épisode ne charge pas ou s'arrête, basculez entre Source 1, Source 2 et Source 3 — ou choisissez un autre serveur dans Source 3.",
+          text: "Si un film ou un épisode ne charge pas ou s'arrête, basculez entre Source 1, Source 2 et Source 3.",
         },
         {
           title: "Catalogue & Recherche",
@@ -447,7 +447,7 @@ export const UI_COPY = {
         },
         {
           title: "Switch Source (Movies & Series)",
-          text: "If a movie or episode fails to load or buffers, switch between Source 1, Source 2 and Source 3 — or pick another server inside Source 3.",
+          text: "If a movie or episode fails to load or buffers, switch between Source 1, Source 2 and Source 3.",
         },
         {
           title: "Catalog & Search",
@@ -719,7 +719,7 @@ export const UI_COPY = {
         },
         {
           title: "تغيير السيرفر (أفلام ومسلسلات)",
-          text: "إذا لم يعمل فيلم أو حلقة أو توقف التشغيل، بدّل بين Source 1 و Source 2 و Source 3 — أو اختر سيرفراً آخر داخل Source 3.",
+          text: "إذا لم يعمل فيلم أو حلقة أو توقف التشغيل، بدّل بين Source 1 و Source 2 و Source 3.",
         },
         {
           title: "الكتالوج والبحث",
