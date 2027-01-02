@@ -7,7 +7,7 @@ import {
   Minimize2,
   Play,
   RectangleHorizontal,
-  ShieldCheck,
+  SlidersHorizontal,
   Subtitles,
   X,
 } from "lucide-react";
@@ -15,7 +15,6 @@ import { type CatalogItem } from "../data/catalog";
 import {
   COBALT_SANDBOX_FLAGS,
   shouldSandboxIframe,
-  useBlockedCount,
   type ShieldMode,
 } from "../utils/adShield";
 import {
@@ -235,12 +234,19 @@ export function TheaterPlayer({
   });
   const cjSelectedQualityRef = useRef<number>(cjSelectedQuality);
   cjSelectedQualityRef.current = cjSelectedQuality;
+  const [preferredQuality, setPreferredQuality] = useState<string>(() => {
+    try {
+      const saved = window.localStorage.getItem("tv_badr_quality_pref_v1");
+      return saved || "auto";
+    } catch {
+      return "auto";
+    }
+  });
   const [s4Server, setS4Server] = useState<S4Server>("c");
   const [s4SubState, setS4SubState] = useState<S4SubState>("loading");
   const [s4Notice, setS4Notice] = useState<string>("");
   const [s4CapsText, setS4CapsText] = useState<string>("");
   const [s4Loading, setS4Loading] = useState<boolean>(false);
-  const blockedCount = useBlockedCount();
 
   const counts = useMemo(() => (item ? tvEpisodeCounts(item) : []), [item]);
   const isTv = item?.type === "tv";
@@ -1681,10 +1687,10 @@ export function TheaterPlayer({
 
   const activeProviderLabel =
     activeProvider === "p3"
-      ? `${t.player.source} 1`
+      ? "360/720+ HD AR"
       : activeProvider === "p4"
-        ? `${t.player.source} 2`
-        : `${t.player.source} 3`;
+        ? "720/1080 HD AR"
+        : "1080/4K HDR AR";
 
   const activeMobileLabel = activeProviderLabel;
 
@@ -2051,9 +2057,10 @@ export function TheaterPlayer({
               className="flex-1 cursor-pointer border-0 bg-black/75"
             />
             <aside
+              dir={lang === "ar" ? "rtl" : "ltr"}
               role="region"
               aria-label={t.player.episodesDrawerAria}
-              className="flex h-full w-[min(370px,88vw)] flex-col border-l border-white/15 bg-[#0d0d12] shadow-[-16px_0_48px_rgba(0,0,0,0.85)]"
+              className="flex h-full w-[min(370px,90vw)] flex-col border-l border-white/15 bg-[#0d0d12]/95 shadow-[-16px_0_48px_rgba(0,0,0,0.85)] backdrop-blur-xl"
             >
               {/* Drawer Header */}
               <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
@@ -2070,32 +2077,51 @@ export function TheaterPlayer({
                   type="button"
                   onClick={() => setEpisodesOpen(false)}
                   aria-label={t.player.close}
-                  className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-200 transition-colors hover:border-[#e50914] hover:bg-[#e50914] hover:text-white"
+                  className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-zinc-200 backdrop-blur-md transition-colors hover:border-[#e50914] hover:bg-[#e50914] hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              {/* Season Tabs */}
-              <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/10 px-4 py-2.5">
-                {counts.map((epCount, idx) => {
-                  const sNum = idx + 1;
-                  const active = sNum === safeDrawerSeason;
-                  return (
-                    <button
-                      key={sNum}
-                      type="button"
-                      onClick={() => setDrawerSeason(sNum)}
-                      className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 text-[0.76rem] font-bold transition-colors ${
-                        active
-                          ? "border-[#ff4d57]/60 bg-gradient-to-b from-[#f01925] to-[#b5060f] text-white shadow-[0_3px_12px_rgba(229,9,20,0.4)]"
-                          : "border-white/12 bg-[#16161e] text-zinc-300 hover:border-white/30 hover:text-white"
-                      }`}
-                    >
-                      {t.details.season} {sNum} ({epCount})
-                    </button>
-                  );
-                })}
+              {/* Season Selector — wraps cleanly on PC & mobile so all seasons (>3) stay visible */}
+              <div className="shrink-0 space-y-2 border-b border-white/10 px-4 py-2.5">
+                {counts.length > 6 && (
+                  <select
+                    value={safeDrawerSeason}
+                    onChange={(e) => setDrawerSeason(Number(e.target.value))}
+                    aria-label={t.details.season}
+                    className="min-h-[34px] w-full cursor-pointer rounded-lg border border-white/20 bg-white/[0.07] px-3 py-1 text-[0.78rem] font-semibold text-white backdrop-blur-xl outline-none transition-colors hover:border-white/35 focus:border-white/45"
+                  >
+                    {counts.map((epCount, idx) => {
+                      const sNum = idx + 1;
+                      return (
+                        <option key={sNum} value={sNum} className="bg-[#121218] text-white">
+                          {t.details.season} {sNum} ({epCount})
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+                <div className="flex max-h-[144px] flex-wrap items-center gap-1.5 overflow-y-auto pe-1">
+                  {counts.map((epCount, idx) => {
+                    const sNum = idx + 1;
+                    const active = sNum === safeDrawerSeason;
+                    return (
+                      <button
+                        key={sNum}
+                        type="button"
+                        onClick={() => setDrawerSeason(sNum)}
+                        className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-2.5 text-[0.75rem] font-bold backdrop-blur-md transition-all ${
+                          active
+                            ? "border-[#ff4d57]/65 bg-gradient-to-b from-[#f01925]/90 to-[#b5060f]/90 text-white shadow-[0_3px_12px_rgba(229,9,20,0.4),inset_0_1px_0_rgba(255,255,255,0.28)]"
+                            : "border-white/15 bg-white/[0.06] text-zinc-200 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
+                        }`}
+                      >
+                        {t.details.season} {sNum} ({epCount})
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Episode List with watch timeline bars */}
@@ -2119,7 +2145,7 @@ export function TheaterPlayer({
                           onEpisodeChange(ep);
                           setEpisodesOpen(false);
                         }}
-                        className={`relative flex w-full cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                        className={`relative flex w-full cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-xl border px-3.5 py-2.5 text-start transition-all ${
                           isPlaying
                             ? "border-[#e50914] bg-[#e50914]/16 text-white shadow-[0_4px_16px_rgba(229,9,20,0.2)]"
                             : "border-white/10 bg-[#15151c] text-zinc-200 hover:border-white/30 hover:bg-[#1c1c25]"
@@ -2174,113 +2200,141 @@ export function TheaterPlayer({
       </div>
 
       {/* Bottom controls — sleek single horizontal deck on mobile, spacious multi-row on desktop */}
-      <div className="theater-bottom flex shrink-0 flex-col gap-2 border-t border-white/[0.08] bg-[#09090d] px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap">
+      <div className="theater-bottom flex shrink-0 flex-col gap-2 border-t border-white/[0.08] bg-[#09090d]/95 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl sm:px-4">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2">
           <span className="mr-0.5 hidden text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:inline sm:text-[0.72rem]">
             {t.player.playerLabel}
           </span>
-          <button
-            type="button"
-            onClick={() => onProviderChange("p3")}
-            className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
-              activeProvider === "p3"
-                ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
-                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-emerald-500/45"
-            }`}
-          >
-            <ShieldCheck
-              className={`h-3.5 w-3.5 shrink-0 ${
-                activeProvider === "p3" ? "text-white" : "text-emerald-400"
-              }`}
-            />
-            <span>Source 1</span>
-            <span
-              className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
-                activeProvider === "p3"
-                  ? "bg-black/25 text-white"
-                  : "bg-emerald-500/15 text-emerald-300"
-              }`}
-            >
-              {t.player.noAds}
-            </span>
-          </button>
-          <button
-            type="button"
-            data-provider="p4"
-            title="Source 2"
-            onClick={() => onProviderChange("p4")}
-            className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
-              activeProvider === "p4"
-                ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
-                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-emerald-500/45"
-            }`}
-          >
-            <ShieldCheck
-              className={`h-3.5 w-3.5 shrink-0 ${
-                activeProvider === "p4" ? "text-white" : "text-emerald-400"
-              }`}
-            />
-            <span>Source 2</span>
-            <span
-              className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
-                activeProvider === "p4"
-                  ? "bg-black/25 text-white"
-                  : "bg-emerald-500/15 text-emerald-300"
-              }`}
-            >
-              {t.player.noAds}
-            </span>
-          </button>
-          <button
-            type="button"
-            data-provider="p2"
-            title="Source 3"
-            onClick={() => onProviderChange("p2")}
-            className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors sm:px-3 sm:text-[0.76rem] ${
-              activeProvider === "p2"
-                ? "border-emerald-500 bg-emerald-600 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
-                : "border-white/12 bg-white/[0.05] text-zinc-200 hover:border-emerald-500/45"
-            }`}
-          >
-            <ShieldCheck
-              className={`h-3.5 w-3.5 shrink-0 ${
-                activeProvider === "p2" ? "text-white" : "text-emerald-400"
-              }`}
-            />
-            <span>Source 3</span>
-            <span
-              className={`rounded px-1 py-px text-[0.62rem] font-bold uppercase tracking-[0.04em] ${
-                activeProvider === "p2"
-                  ? "bg-black/25 text-white"
-                  : "bg-emerald-500/15 text-emerald-300"
-              }`}
-            >
-              {t.player.noAds}
-            </span>
-          </button>
+          {(
+            [
+              { id: "p3" as const, label: "360/720+ HD AR" },
+              { id: "p4" as const, label: "720/1080 HD AR" },
+              { id: "p2" as const, label: "1080/4K HDR AR" },
+            ] as const
+          ).map((src) => {
+            const isActive = activeProvider === src.id;
+            return (
+              <button
+                key={src.id}
+                type="button"
+                data-provider={src.id}
+                title={src.label}
+                onClick={() => onProviderChange(src.id)}
+                className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[0.73rem] font-semibold tracking-[0.01em] backdrop-blur-xl transition-all duration-200 sm:px-3.5 sm:text-[0.76rem] ${
+                  isActive
+                    ? "border-white/35 bg-gradient-to-b from-white/[0.22] via-white/[0.12] to-white/[0.06] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.38),0_6px_20px_rgba(0,0,0,0.45),0_0_16px_rgba(255,255,255,0.08)]"
+                    : "border-white/15 bg-white/[0.05] text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_14px_rgba(0,0,0,0.28)] hover:border-white/30 hover:bg-white/[0.11] hover:text-white"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
+                    isActive
+                      ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]"
+                      : "bg-white/30"
+                  }`}
+                />
+                <span>{src.label}</span>
+              </button>
+            );
+          })}
 
-          <span
-            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/45 bg-emerald-950/50 px-2.5 py-1 text-[0.72rem] font-semibold text-emerald-300 sm:gap-1.5 sm:text-[0.76rem]"
-          >
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            <span className="sm:hidden">{t.player.adBlockShort}</span>
-            <span className="hidden sm:inline">{t.player.adBlockStrict}</span>
-            {blockedCount > 0 && (
-              <span className="rounded bg-black/45 px-1.5 py-0.5 text-[0.66rem] tabular-nums text-emerald-200">
-                {blockedCount}
-              </span>
+          {/* Unified transparent glass Quality Switcher (replaces hidden AdBlock button across all sources) */}
+          <div className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-1 text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_4px_14px_rgba(0,0,0,0.3)] backdrop-blur-xl transition-colors hover:border-white/30 hover:bg-white/[0.1]">
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-white/75" />
+            {isCinejoy && cjQualityLevels.length > 1 ? (
+              <select
+                value={cjSelectedQuality}
+                onChange={(e) => {
+                  const nextLevel = Number(e.target.value);
+                  setCjSelectedQuality(nextLevel);
+                  const chosen = cjQualityLevels.find((l) => l.index === nextLevel);
+                  const prefVal = nextLevel === -1 ? "auto" : (chosen?.label || "auto");
+                  setPreferredQuality(prefVal);
+                  try {
+                    window.localStorage.setItem("tv_badr_quality_v1", String(nextLevel));
+                    window.localStorage.setItem("tv_badr_quality_pref_v1", prefVal);
+                  } catch {
+                    // ignore
+                  }
+                  const hls = hlsRef.current;
+                  if (hls) {
+                    if (nextLevel === -1) {
+                      hls.autoLevelCapping = -1;
+                      hls.nextLevel = -1;
+                    } else {
+                      hls.autoLevelCapping = nextLevel;
+                      hls.currentLevel = nextLevel;
+                      hls.nextLevel = nextLevel;
+                    }
+                  }
+                }}
+                aria-label={t.player.qualityLabel}
+                title={t.player.qualityLabel}
+                className="cursor-pointer bg-transparent pr-1 text-[0.74rem] font-semibold text-white outline-none"
+              >
+                <option value={-1} className="bg-[#121218] text-white">
+                  {t.player.qualityAuto}
+                </option>
+                {cjQualityLevels.map((lvl) => (
+                  <option key={lvl.index} value={lvl.index} className="bg-[#121218] text-white">
+                    {lvl.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={preferredQuality}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPreferredQuality(val);
+                  try {
+                    window.localStorage.setItem("tv_badr_quality_pref_v1", val);
+                  } catch {
+                    // ignore
+                  }
+                  if (iframeRef.current?.contentWindow) {
+                    try {
+                      iframeRef.current.contentWindow.postMessage(
+                        { type: "setQuality", quality: val },
+                        "*"
+                      );
+                    } catch {
+                      // ignore cross-origin restrictions
+                    }
+                  }
+                }}
+                aria-label={t.player.qualityLabel}
+                title={t.player.qualityLabel}
+                className="cursor-pointer bg-transparent pr-1 text-[0.74rem] font-semibold text-white outline-none"
+              >
+                <option value="auto" className="bg-[#121218] text-white">
+                  {t.player.qualityAuto}
+                </option>
+                <option value="360p" className="bg-[#121218] text-white">
+                  360p
+                </option>
+                <option value="720p" className="bg-[#121218] text-white">
+                  720p HD
+                </option>
+                <option value="1080p" className="bg-[#121218] text-white">
+                  1080p FHD
+                </option>
+                <option value="4k" className="bg-[#121218] text-white">
+                  4K HDR
+                </option>
+              </select>
             )}
-          </span>
+          </div>
         </div>
 
-        {/* Restored Server / Subtitles Selector Row */}
+        {/* Subtitles / Secondary Controls Row */}
         {isCinejoy ? (
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
             <span className="mr-0.5 inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-zinc-400 sm:mr-1 sm:text-[0.72rem]">
               <Subtitles className="h-3.5 w-3.5 text-zinc-500" />
               <span>{t.player.subtitles}</span>
             </span>
-            <span className="inline-flex min-h-[32px] shrink-0 items-center rounded-[7px] border border-emerald-500/45 bg-emerald-950/45 px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-200">
+            <span className="inline-flex min-h-[32px] shrink-0 items-center rounded-xl border border-emerald-400/35 bg-emerald-500/[0.1] px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-200 backdrop-blur-md">
               العربية · AR
             </span>
             {cjSubOptions.length > 1 && (
@@ -2288,10 +2342,10 @@ export function TheaterPlayer({
                 value={cjSubIdx}
                 onChange={(e) => handleSelectSubOption(Number(e.target.value))}
                 aria-label={t.player.subtitles}
-                className="min-h-[32px] max-w-[230px] shrink-0 cursor-pointer rounded-[7px] border border-emerald-500/40 bg-[#17171d] px-2.5 py-1 text-[0.74rem] font-semibold text-emerald-100 outline-none transition-colors hover:border-emerald-400 focus:border-emerald-400"
+                className="min-h-[32px] max-w-[230px] shrink-0 cursor-pointer rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[0.74rem] font-semibold text-zinc-100 backdrop-blur-xl outline-none transition-colors hover:border-white/30 focus:border-white/45"
               >
                 {cjSubOptions.map((opt, idx) => (
-                  <option key={opt.url} value={idx}>
+                  <option key={opt.url} value={idx} className="bg-[#121218] text-white">
                     {formatSubOptionLabel(opt, idx, cjSubLangResolved, isTv ? item.title : undefined)}
                   </option>
                 ))}
@@ -2303,49 +2357,14 @@ export function TheaterPlayer({
               </span>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
-              {cjQualityLevels.length > 1 && (
-                <select
-                  value={cjSelectedQuality}
-                  onChange={(e) => {
-                    const nextLevel = Number(e.target.value);
-                    setCjSelectedQuality(nextLevel);
-                    try {
-                      window.localStorage.setItem("tv_badr_quality_v1", String(nextLevel));
-                    } catch {
-                      // ignore
-                    }
-                    const hls = hlsRef.current;
-                    if (hls) {
-                      if (nextLevel === -1) {
-                        hls.autoLevelCapping = -1;
-                        hls.nextLevel = -1;
-                      } else {
-                        hls.autoLevelCapping = nextLevel;
-                        hls.currentLevel = nextLevel;
-                        hls.nextLevel = nextLevel;
-                      }
-                    }
-                  }}
-                  aria-label={t.player.qualityLabel}
-                  title={t.player.qualityLabel}
-                  className="min-h-[32px] shrink-0 cursor-pointer rounded-[7px] border border-white/15 bg-[#17171d] px-2 py-1 text-[0.74rem] font-semibold text-zinc-200 outline-none transition-colors hover:border-emerald-400 focus:border-emerald-400"
-                >
-                  <option value={-1}>{t.player.qualityAuto}</option>
-                  {cjQualityLevels.map((lvl) => (
-                    <option key={lvl.index} value={lvl.index}>
-                      {lvl.label}
-                    </option>
-                  ))}
-                </select>
-              )}
               <button
                 type="button"
                 onClick={cycleVideoFit}
                 aria-label={`${t.player.fitLabel}: ${videoFitLabel}`}
                 title={`${t.player.fitLabel}: ${videoFitLabel}`}
-                className="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] border border-white/15 bg-[#17171d] px-2.5 py-1 text-[0.74rem] font-semibold text-zinc-200 transition-colors hover:border-emerald-400 hover:text-white"
+                className="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[0.74rem] font-semibold text-zinc-100 backdrop-blur-xl transition-colors hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
               >
-                <RectangleHorizontal className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <RectangleHorizontal className="h-3.5 w-3.5 shrink-0 text-white/75" />
                 <span>{videoFitLabel}</span>
               </button>
             </div>
@@ -2358,7 +2377,7 @@ export function TheaterPlayer({
             <button
               type="button"
               data-s4="v"
-              title="Source 2 — Lecteur 1"
+              title="720/1080 HD AR — Lecteur 1"
               onClick={() => {
                 if (!s4DirectAllowed()) {
                   showS4Notice("Lecteur 1 indisponible en local — Lecteur 2 activé", 4500);
@@ -2366,10 +2385,10 @@ export function TheaterPlayer({
                 }
                 setS4Server("v");
               }}
-              className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
+              className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-xl border px-3 py-1 text-[0.74rem] font-semibold backdrop-blur-xl transition-all ${
                 s4Server === "v" && s4DirectAllowed()
-                  ? "border-emerald-500 bg-emerald-600 text-white"
-                  : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-emerald-500/45 hover:text-white"
+                  ? "border-white/35 bg-gradient-to-b from-white/[0.2] to-white/[0.08] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]"
+                  : "border-white/15 bg-white/[0.06] text-zinc-200 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
               }`}
             >
               Lecteur 1
@@ -2377,18 +2396,18 @@ export function TheaterPlayer({
             <button
               type="button"
               data-s4="c"
-              title="Source 2 — Lecteur 2"
+              title="720/1080 HD AR — Lecteur 2"
               onClick={() => setS4Server("c")}
-              className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-[7px] border px-2.5 py-1 text-[0.74rem] font-semibold transition-colors ${
+              className={`min-h-[32px] shrink-0 cursor-pointer whitespace-nowrap rounded-xl border px-3 py-1 text-[0.74rem] font-semibold backdrop-blur-xl transition-all ${
                 s4Server === "c" || !s4DirectAllowed()
-                  ? "border-emerald-500 bg-emerald-600 text-white"
-                  : "border-[#30303b] bg-[#17171d] text-zinc-200 hover:border-emerald-500/45 hover:text-white"
+                  ? "border-white/35 bg-gradient-to-b from-white/[0.2] to-white/[0.08] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]"
+                  : "border-white/15 bg-white/[0.06] text-zinc-200 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
               }`}
             >
               Lecteur 2
             </button>
             <span
-              title="Sous-titres arabes activés automatiquement dans la Source 2"
+              title="Sous-titres arabes activés automatiquement"
               className="ml-1 inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap text-[0.72rem] font-semibold text-emerald-300"
             >
               <Subtitles className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
@@ -2406,7 +2425,7 @@ export function TheaterPlayer({
         ) : (
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
             <span
-              title="Sous-titres arabes activés automatiquement dans la Source 3"
+              title="Sous-titres arabes activés automatiquement"
               className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap text-[0.72rem] font-semibold text-emerald-300"
             >
               <Subtitles className="h-3.5 w-3.5 shrink-0 text-emerald-400" />

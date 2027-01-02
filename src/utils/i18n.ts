@@ -177,7 +177,7 @@ export const UI_COPY = {
         },
         {
           title: "Changer de Source (Films & Séries)",
-          text: "Si un film ou un épisode ne charge pas ou s'arrête, basculez entre Source 1, Source 2 et Source 3.",
+          text: "Si un film ou un épisode ne charge pas ou s'arrête, basculez entre 360/720+ HD AR, 720/1080 HD AR et 1080/4K HDR AR.",
         },
         {
           title: "Catalogue & Recherche",
@@ -210,8 +210,8 @@ export const UI_COPY = {
       unavailableTv: "Cette série ou cet épisode n'est plus disponible pour le moment.",
       unavailableMovie: "Ce film n'est plus disponible pour le moment.",
       unavailableHint: "Vous pouvez essayer une autre source ou revenir au catalogue.",
-      trySource2: "Essayer Source 2",
-      trySource3: "Essayer Source 3",
+      trySource2: "720/1080 HD AR",
+      trySource3: "1080/4K HDR AR",
       loadingStream: "Chargement du flux…",
       loading: "Chargement",
       playerLabel: "Lecteur",
@@ -451,7 +451,7 @@ export const UI_COPY = {
         },
         {
           title: "Switch Source (Movies & Series)",
-          text: "If a movie or episode fails to load or buffers, switch between Source 1, Source 2 and Source 3.",
+          text: "If a movie or episode fails to load or buffers, switch between 360/720+ HD AR, 720/1080 HD AR and 1080/4K HDR AR.",
         },
         {
           title: "Catalog & Search",
@@ -484,8 +484,8 @@ export const UI_COPY = {
       unavailableTv: "This series or episode is currently unavailable.",
       unavailableMovie: "This movie is currently unavailable.",
       unavailableHint: "You can try another source or return to the catalog.",
-      trySource2: "Try Source 2",
-      trySource3: "Try Source 3",
+      trySource2: "720/1080 HD AR",
+      trySource3: "1080/4K HDR AR",
       loadingStream: "Loading stream…",
       loading: "Loading",
       playerLabel: "Player",
@@ -725,7 +725,7 @@ export const UI_COPY = {
         },
         {
           title: "تغيير السيرفر (أفلام ومسلسلات)",
-          text: "إذا لم يعمل فيلم أو حلقة أو توقف التشغيل، بدّل بين Source 1 و Source 2 و Source 3.",
+          text: "إذا لم يعمل فيلم أو حلقة أو توقف التشغيل، بدّل بين 360/720+ HD AR و 720/1080 HD AR و 1080/4K HDR AR.",
         },
         {
           title: "الكتالوج والبحث",
@@ -758,8 +758,8 @@ export const UI_COPY = {
       unavailableTv: "هذا المسلسل أو هذه الحلقة غير متوفرة حالياً.",
       unavailableMovie: "هذا الفيلم غير متوفر حالياً.",
       unavailableHint: "يمكنك تجربة مصدر آخر أو العودة إلى الكتالوج.",
-      trySource2: "جرب Source 2",
-      trySource3: "جرب Source 3",
+      trySource2: "720/1080 HD AR",
+      trySource3: "1080/4K HDR AR",
       loadingStream: "جاري تحميل البث…",
       loading: "جاري التحميل",
       playerLabel: "المشغل",

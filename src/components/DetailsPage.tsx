@@ -379,11 +379,30 @@ export function DetailsPage({
       {/* Seasons & Episodes (TV Series) */}
       {isTv && counts.length > 0 && (
         <section className="mx-auto w-[min(1280px,94%)] py-8">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display m-0 text-[1.25rem] font-extrabold text-white">
-              {t.details.episodes}
-            </h2>
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex shrink-0 items-center gap-3">
+              <h2 className="font-display m-0 text-[1.25rem] font-extrabold text-white">
+                {t.details.episodes}
+              </h2>
+              {counts.length > 6 && (
+                <select
+                  value={selectedSeason}
+                  onChange={(e) => setSelectedSeason(Number(e.target.value))}
+                  aria-label={t.details.season}
+                  className="min-h-[34px] cursor-pointer rounded-lg border border-white/20 bg-white/[0.07] px-2.5 py-1 text-[0.8rem] font-semibold text-white backdrop-blur-xl outline-none transition-colors hover:border-white/35 focus:border-white/45"
+                >
+                  {counts.map((c, idx) => {
+                    const sNum = idx + 1;
+                    return (
+                      <option key={sNum} value={sNum} className="bg-[#121218] text-white">
+                        {t.details.season} {sNum} ({c})
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+            </div>
+            <div className="flex max-h-[160px] flex-wrap items-center gap-1.5 overflow-y-auto pe-1">
               {counts.map((c, idx) => {
                 const sNum = idx + 1;
                 const active = sNum === selectedSeason;
@@ -392,10 +411,10 @@ export function DetailsPage({
                     key={sNum}
                     type="button"
                     onClick={() => setSelectedSeason(sNum)}
-                    className={`min-h-[34px] shrink-0 cursor-pointer rounded-md border px-3 text-[0.8rem] font-semibold transition-colors ${
+                    className={`min-h-[34px] shrink-0 cursor-pointer whitespace-nowrap rounded-lg border px-3 text-[0.8rem] font-semibold backdrop-blur-md transition-all ${
                       active
-                        ? "border-[#e50914] bg-[#e50914] text-white"
-                        : "border-white/15 bg-[#15151b] text-zinc-300 hover:border-white/35 hover:text-white"
+                        ? "border-[#ff4d57]/60 bg-[#e50914]/85 text-white shadow-[0_4px_14px_rgba(229,9,20,0.35),inset_0_1px_0_rgba(255,255,255,0.28)]"
+                        : "border-white/15 bg-white/[0.06] text-zinc-200 hover:border-white/30 hover:bg-white/[0.12] hover:text-white"
                     }`}
                   >
                     {t.details.season} {sNum} ({c})
